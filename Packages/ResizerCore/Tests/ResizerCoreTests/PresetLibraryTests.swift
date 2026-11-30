@@ -143,4 +143,78 @@ struct PresetLibraryTests {
     // Assert
     #expect(decoded == library.preferences)
   }
+
+  @Test("a preset for an app shows only while this app is in front")
+  func availableForApp() {
+    // Arrange
+    var library = PresetLibrary()
+    let general = library.addCustom(name: "Blog header", target: .size(width: 1400, height: 600))
+    let chrome = library.addCustom(name: "Viewport", target: .size(width: 1280, height: 800), app: Self.chrome)
+    let safari = library.addCustom(name: "Viewport", target: .size(width: 1280, height: 800), app: Self.safari)
+
+    // Act
+    let ids = library.available(forApp: Self.chrome.bundleID).all.map(\.id)
+
+    // Assert
+    #expect(ids.contains(general.id))
+    #expect(ids.contains(chrome.id))
+    #expect(!ids.contains(safari.id))
+  }
+
+  @Test("presets for an app do not show when no app is in front")
+  func availableForNoApp() {
+    // Arrange
+    var library = PresetLibrary()
+    let chrome = library.addCustom(name: "Viewport", target: .size(width: 1280, height: 800), app: Self.chrome)
+
+    // Act
+    let ids = library.available(forApp: nil).all.map(\.id)
+
+    // Assert
+    #expect(!ids.contains(chrome.id))
+  }
+
+  @Test("a favorite for another app does not show in the favorites")
+  func favoriteForOtherApp() {
+    // Arrange
+    var library = PresetLibrary(preferences: PresetPreferences(favorites: ["ratio.16x9"]))
+    let chrome = library.addCustom(name: "Viewport", target: .size(width: 1280, height: 800), app: Self.chrome)
+    library.setFavorite(chrome.id, true)
+
+    // Act
+    let favorites = library.available(forApp: Self.safari.bundleID).favorites.map(\.id)
+
+    // Assert
+    #expect(favorites == ["ratio.16x9"])
+  }
+
+  @Test("the app presets are only the presets for this app")
+  func appPresets() {
+    // Arrange
+    var library = PresetLibrary()
+    library.addCustom(name: "Blog header", target: .size(width: 1400, height: 600))
+    let chrome = library.addCustom(name: "Viewport", target: .size(width: 1280, height: 800), app: Self.chrome)
+    library.addCustom(name: "Viewport", target: .size(width: 1280, height: 800), app: Self.safari)
+
+    // Act
+    let presets = library.appPresets(for: Self.chrome.bundleID)
+
+    // Assert
+    #expect(presets == [chrome])
+  }
+
+  @Test("stored presets without an app are for all apps")
+  func decodesWithoutApp() throws {
+    // Arrange
+    let json = #"{"favorites":[],"custom":[{"id":"custom.1","name":"Wide","group":"custom","target":{"size":{"width":1400,"height":600}}}]}"#
+
+    // Act
+    let decoded = try JSONDecoder().decode(PresetPreferences.self, from: Data(json.utf8))
+
+    // Assert
+    #expect(decoded.custom.first?.app == nil)
+  }
+
+  private static let chrome = PresetApp(bundleID: "com.google.Chrome", name: "Google Chrome")
+  private static let safari = PresetApp(bundleID: "com.apple.Safari", name: "Safari")
 }

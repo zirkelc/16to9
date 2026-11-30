@@ -49,6 +49,7 @@ Debug builds read `APP_DEBUG_SHOW` at launch and open one part of the app. This 
 | `onboarding` | The onboarding tour from its first step |
 | `onboarding-<step>` | One step of the tour: `welcome`, `howItWorks`, `permission`, `tryIt`, `tryGuide` or `done` |
 | `onboarding-resized` | The Done step after a resize of a Finder window |
+| `save-preset` | The sheet for a new preset with the size and the app of the front window, as after a click on + in the popover |
 | `permission-card` | System Settings with the card to drag the app into the Accessibility list (also when the permission is on) |
 | `settings-cycle` | Switches through all settings tabs and logs the window frame and the time of each switch |
 | `general`, `presets`, `shortcuts`, `about`, `settings-guide` | A settings pane (the prefix `settings-` works for all panes) |

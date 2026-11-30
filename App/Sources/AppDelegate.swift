@@ -59,6 +59,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           FileHandle.standardError.write("guide \(model.guide.frame) window \(String(describing: frame)) match \(String(describing: model.guide.match))\n".data(using: .utf8)!)
         }
       case "onboarding": onboardingWindow.show(.welcome)
+      case "save-preset":
+        model.refreshFrontWindow()
+        model.savePresetFromFrontWindow()
       case "onboarding-resized":
         // The tour after a resize of a Finder window in the "Try it" step.
         onboardingWindow.show(.tryIt)

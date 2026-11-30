@@ -2,8 +2,8 @@ import ResizerCore
 import SwiftUI
 
 /**
- The content of the menu bar popover. The layout (list or grid) is a setting, and the button in the
- header switches it. The search field reads typed sizes and ratios and also filters the presets.
+ The content of the menu bar popover. The layout (list or grid) is a setting, and the button next to the
+ action picker switches it. The search field reads typed sizes and ratios and also filters the presets.
  */
 struct PopoverView: View {
   let model: AppModel
@@ -22,11 +22,16 @@ struct PopoverView: View {
     @Bindable var settings = model.settings
     VStack(spacing: 0) {
       header
-      Picker("Action", selection: $settings.action) {
-        ForEach(PresetAction.allCases) { Text($0.title).tag($0) }
+      HStack(spacing: 6) {
+        Picker("Action", selection: $settings.action) {
+          ForEach(PresetAction.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        headerButton(
+          Self.layoutButtonID, symbol: settings.popoverLayout == .list ? PopoverLayout.grid.symbol : PopoverLayout.list.symbol,
+          help: settings.popoverLayout == .list ? "Show as grid" : "Show as list", action: toggleLayout)
       }
-      .pickerStyle(.segmented)
-      .labelsHidden()
       .padding(.horizontal, 6)
       .padding(.bottom, 8)
 
@@ -97,21 +102,11 @@ struct PopoverView: View {
         }
       }
       Spacer()
-      let layoutHighlighted = highlighted == Self.layoutButtonID
-      Button {
-        toggleLayout()
-      } label: {
-        Image(systemName: settings.popoverLayout == .list ? PopoverLayout.grid.symbol : PopoverLayout.list.symbol)
-          .font(.system(size: 12))
-          .foregroundStyle(layoutHighlighted ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
-          .frame(width: 24, height: 24)
-          .background(layoutHighlighted ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-          .contentShape(Rectangle())
+      if model.frontWindow != nil {
+        headerButton(Self.saveButtonID, symbol: "plus", title: "Add", help: "Save the window size as a preset") {
+          model.savePresetFromFrontWindow()
+        }
       }
-      .buttonStyle(.plain)
-      .onHover { inside in hover(Self.layoutButtonID, inside: inside) }
-      .help(settings.popoverLayout == .list ? "Show as grid" : "Show as list")
-      .accessibilityLabel(settings.popoverLayout == .list ? "Show as grid" : "Show as list")
     }
     .padding(.horizontal, 8)
     .padding(.top, 6)
@@ -119,6 +114,30 @@ struct PopoverView: View {
   }
 
   private static let layoutButtonID = "header.layout"
+  private static let saveButtonID = "header.save"
+
+  // A small button with a symbol, and a title when one is given.
+  private func headerButton(
+    _ id: String, symbol: String, title: LocalizedStringKey? = nil, help: LocalizedStringKey, action: @escaping () -> Void
+  ) -> some View {
+    let isHighlighted = highlighted == id
+    return Button(action: action) {
+      HStack(spacing: 3) {
+        Image(systemName: symbol)
+        if let title { Text(title) }
+      }
+      .font(.system(size: 12))
+      .foregroundStyle(isHighlighted ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+      .padding(.horizontal, title == nil ? 0 : 7)
+      .frame(minWidth: 24, minHeight: 24)
+      .background(isHighlighted ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .onHover { inside in hover(id, inside: inside) }
+    .help(help)
+    .accessibilityLabel(help)
+  }
 
   // Switches between list and grid. The highlight stays on the button, because the pointer or the keyboard is there.
   private func toggleLayout() {
@@ -149,6 +168,10 @@ struct PopoverView: View {
         .onKeyPress(.return) {
           if highlighted == Self.layoutButtonID {
             toggleLayout()
+            return .handled
+          }
+          if highlighted == Self.saveButtonID {
+            model.savePresetFromFrontWindow()
             return .handled
           }
           if let tab = gridTabs.first(where: { Self.tabID($0.id) == highlighted }) {
@@ -259,9 +282,9 @@ struct PopoverView: View {
   private var navigableEntries: [MenuEntry] {
     if !query.isEmpty { return searchEntries }
     if settings.popoverLayout == .grid { return gridEntries }
-    var entries = model.favoriteEntries
+    var entries = appEntries + model.favoriteEntries
     for group in PresetGroup.allCases where !settings.collapsedGroups.contains(group.rawValue) {
-      entries += model.entries(for: settings.presets.presets(in: group))
+      entries += model.entries(for: groupPresets(group))
     }
     return entries
   }
@@ -269,7 +292,7 @@ struct PopoverView: View {
   private var searchEntries: [MenuEntry] {
     var entries: [MenuEntry] = []
     if let typed = model.typedEntry(query) { entries.append(typed) }
-    entries += model.entries(for: settings.presets.search(query) { "\($0.displayName) \($0.group.displayTitle)" })
+    entries += model.entries(for: model.presets.search(query) { "\($0.displayName) \($0.group.displayTitle)" })
     return entries
   }
 
@@ -297,6 +320,22 @@ struct PopoverView: View {
 
   // MARK: List
 
+  /**
+   The presets of a group for the front app. The presets only for the front app show in their own section, so
+   they do not show in their group too.
+   */
+  private func groupPresets(_ group: PresetGroup) -> [Preset] {
+    model.presets.presets(in: group).filter { $0.app == nil }
+  }
+
+  // The presets only for the front app. A favorite can be one of them too, so the prefix keeps the IDs unique.
+  private var appEntries: [MenuEntry] { model.entries(for: model.appPresets, idPrefix: "app.") }
+
+  private var appSectionTitle: String {
+    let name = model.frontApp?.localizedName ?? model.appPresets.first?.app?.name ?? ""
+    return String(localized: "For \(name)")
+  }
+
   private static func headerID(_ group: PresetGroup) -> String { "header.\(group.rawValue)" }
 
   private var highlightedGroup: PresetGroup? {
@@ -306,11 +345,11 @@ struct PopoverView: View {
 
   // The IDs of the list in the order of the screen: the favorites, then each group header and its entries.
   private var listOrder: [String] {
-    var ids = model.favoriteEntries.map(\.id)
-    for group in PresetGroup.allCases where !settings.presets.presets(in: group).isEmpty {
+    var ids = appEntries.map(\.id) + model.favoriteEntries.map(\.id)
+    for group in PresetGroup.allCases where !groupPresets(group).isEmpty {
       ids.append(Self.headerID(group))
       if !settings.collapsedGroups.contains(group.rawValue) {
-        ids += model.entries(for: settings.presets.presets(in: group)).map(\.id)
+        ids += model.entries(for: groupPresets(group)).map(\.id)
       }
     }
     return ids
@@ -327,19 +366,25 @@ struct PopoverView: View {
   }
 
   private var listContent: some View {
+    let appEntries = appEntries
     let favorites = model.favoriteEntries
-    let groups = PresetGroup.allCases.filter { !settings.presets.presets(in: $0).isEmpty }
+    let groups = PresetGroup.allCases.filter { !groupPresets($0).isEmpty }
     var height: CGFloat = 0
+    if !appEntries.isEmpty { height += PopoverMetrics.headerHeight + CGFloat(appEntries.count) * PopoverMetrics.rowHeight }
     if !favorites.isEmpty { height += PopoverMetrics.headerHeight + CGFloat(favorites.count) * PopoverMetrics.rowHeight }
     for group in groups {
       height += PopoverMetrics.headerHeight
       if !settings.collapsedGroups.contains(group.rawValue) {
-        height += CGFloat(settings.presets.presets(in: group).count) * PopoverMetrics.rowHeight
+        height += CGFloat(groupPresets(group).count) * PopoverMetrics.rowHeight
       }
     }
 
     return ScrollView {
       VStack(spacing: 0) {
+        if !appEntries.isEmpty {
+          SectionHeader(title: appSectionTitle, onHover: { inside in if inside { highlighted = nil } })
+          ForEach(appEntries) { row($0) }
+        }
         if !favorites.isEmpty {
           // The header cannot be clicked, so hovering it only removes the highlight from the rows.
           SectionHeader(title: String(localized: "Favorites"), onHover: { inside in if inside { highlighted = nil } })
@@ -355,7 +400,7 @@ struct PopoverView: View {
             toggle: { toggle(group) }
           )
           if !collapsed {
-            ForEach(model.entries(for: settings.presets.presets(in: group))) { row($0) }
+            ForEach(model.entries(for: groupPresets(group))) { row($0) }
           }
         }
       }
@@ -368,23 +413,40 @@ struct PopoverView: View {
       entry: entry,
       preview: model.preview(for: entry.target),
       isHighlighted: highlighted == entry.id,
+      isFavorite: isFavorite(entry),
       onHover: { inside in hover(entry, inside: inside) },
+      toggleFavorite: { toggleFavorite(entry) },
       action: { perform(entry) }
     )
+  }
+
+  // Whether the preset of the entry is a favorite, or nil for an entry without a preset (a typed size).
+  private func isFavorite(_ entry: MenuEntry) -> Bool? {
+    guard let preset = entry.preset else { return nil }
+    return model.presets.isFavorite(preset.id)
+  }
+
+  private func toggleFavorite(_ entry: MenuEntry) {
+    guard let preset = entry.preset else { return }
+    settings.presets.setFavorite(preset.id, !settings.presets.isFavorite(preset.id))
   }
 
   // MARK: Grid
 
   private var gridTabs: [(id: String, title: String)] {
     var tabs: [(String, String)] = []
-    if !settings.presets.favorites.isEmpty { tabs.append(("favorites", String(localized: "Favorites"))) }
-    for group in PresetGroup.allCases where !settings.presets.presets(in: group).isEmpty {
+    if !model.appPresets.isEmpty { tabs.append((Self.appTab, appSectionTitle)) }
+    if !model.presets.favorites.isEmpty { tabs.append(("favorites", String(localized: "Favorites"))) }
+    for group in PresetGroup.allCases where !groupPresets(group).isEmpty {
       tabs.append((group.rawValue, group.displayTitle))
     }
     return tabs
   }
 
   private static func tabID(_ tab: String) -> String { "tab.\(tab)" }
+
+  // The tab with the presets only for the front app.
+  private static let appTab = "app"
 
   private var currentGridTab: String {
     let tabs = gridTabs
@@ -393,9 +455,10 @@ struct PopoverView: View {
 
   private var gridEntries: [MenuEntry] {
     let tab = currentGridTab
+    if tab == Self.appTab { return appEntries }
     if tab == "favorites" { return model.favoriteEntries }
     guard let group = PresetGroup(rawValue: tab) else { return [] }
-    return model.entries(for: settings.presets.presets(in: group))
+    return model.entries(for: groupPresets(group))
   }
 
   private var gridContent: some View {
@@ -438,7 +501,9 @@ struct PopoverView: View {
               entry: entry,
               preview: model.preview(for: entry.target),
               isHighlighted: highlighted == entry.id,
+              isFavorite: isFavorite(entry),
               onHover: { inside in hover(entry, inside: inside) },
+              toggleFavorite: { toggleFavorite(entry) },
               action: { perform(entry) }
             )
           }

@@ -18,20 +18,40 @@ public enum PresetGroup: String, Codable, CaseIterable, Sendable {
   }
 }
 
+// The app that a preset is for. The name stays, so that the preset shows a name also after the app is deleted.
+public struct PresetApp: Codable, Hashable, Sendable {
+  public var bundleID: String
+  public var name: String
+
+  public init(bundleID: String, name: String) {
+    self.bundleID = bundleID
+    self.name = name
+  }
+}
+
 public struct Preset: Codable, Hashable, Identifiable, Sendable {
   public var id: String
   public var name: String
   public var group: PresetGroup
   public var target: PresetTarget
+  // The only app for which the preset shows, or nil for all apps.
+  public var app: PresetApp?
 
-  public init(id: String, name: String, group: PresetGroup, target: PresetTarget) {
+  public init(id: String, name: String, group: PresetGroup, target: PresetTarget, app: PresetApp? = nil) {
     self.id = id
     self.name = name
     self.group = group
     self.target = target
+    self.app = app
   }
 
   public var isCustom: Bool { group == .custom }
+
+  // True when the preset shows for the app with the bundle ID. Nil is no app, for example when no window is in front.
+  public func isAvailable(forApp bundleID: String?) -> Bool {
+    guard let app else { return true }
+    return app.bundleID == bundleID
+  }
 }
 
 /**

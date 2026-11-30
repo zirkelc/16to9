@@ -11,7 +11,7 @@ extension KeyboardShortcuts.Name {
 }
 
 /**
- Connects the global shortcuts to the actions. A preset shortcut always resizes the front window.
+ Connects the global shortcuts to the actions. A preset shortcut resizes the front window, if the preset shows for its app.
  */
 final class ShortcutCenter {
   private let model: AppModel
@@ -56,7 +56,7 @@ final class ShortcutCenter {
       KeyboardShortcuts.onKeyUp(for: .preset(id)) { [weak self] in
         guard let self, let preset = self.model.settings.presets.preset(id: id) else { return }
         Log.shortcuts.info("Shortcut: preset \(preset.id, privacy: .public)")
-        self.model.resize(to: preset.target)
+        self.model.runShortcut(preset)
       }
     }
     for id in registeredPresets.subtracting(ids) {

@@ -274,6 +274,16 @@
         }
       }
     },
+    "All apps" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Apps"
+          }
+        }
+      }
+    },
     "Allow" : {
       "localizations" : {
         "de" : {
@@ -726,6 +736,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Von Hand ausrichten mit den Hilfslinien"
+          }
+        }
+      }
+    },
+    "For %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für %@"
           }
         }
       }
@@ -1211,6 +1231,16 @@
         }
       }
     },
+    "Only for %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur für %@"
+          }
+        }
+      }
+    },
     "Open Settings" : {
       "localizations" : {
         "de" : {
@@ -1494,6 +1524,16 @@
         }
       }
     },
+    "Save the window size as a preset" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fenstergröße als Vorgabe speichern"
+          }
+        }
+      }
+    },
     "Screen points" : {
       "localizations" : {
         "de" : {
@@ -1664,12 +1704,42 @@
         }
       }
     },
+    "Show for" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigen für"
+          }
+        }
+      }
+    },
+    "Show for all apps" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für alle Apps zeigen"
+          }
+        }
+      }
+    },
     "Show guide" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hilfslinien zeigen"
+          }
+        }
+      }
+    },
+    "Show only for %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur für %@ zeigen"
           }
         }
       }
@@ -1884,6 +1954,16 @@
         }
       }
     },
+    "This preset is only for %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Vorgabe ist nur für %@"
+          }
+        }
+      }
+    },
     "This window cannot be resized" : {
       "localizations" : {
         "de" : {
@@ -2054,12 +2134,42 @@
         }
       }
     },
+    "Use the size of the %@ window" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größe des Fensters von %@ verwenden"
+          }
+        }
+      }
+    },
+    "Use the size of the front window" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größe des vorderen Fensters verwenden"
+          }
+        }
+      }
+    },
     "Use whole numbers from 50 to 20000." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verwende ganze Zahlen von 50 bis 20000."
+          }
+        }
+      }
+    },
+    "Use window size: %lld × %lld %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fenstergröße verwenden: %1$lld × %2$lld %3$@"
           }
         }
       }

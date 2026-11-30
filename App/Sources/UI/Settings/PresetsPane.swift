@@ -9,6 +9,10 @@ struct PresetsPane: View {
   @State private var selection: Set<String> = []
   @State private var editing: Preset?
   @State private var isAdding = false
+  // The window that the editor offers as the source of a size and an app.
+  @State private var source: PresetWindowSource?
+  // True when a new preset starts with the size of the source window.
+  @State private var startsFromSource = false
   // The measured widths of the cells, by column and by row. A column is as wide as its widest cell.
   @State private var cellWidths: [MeasuredColumn: [String: CGFloat]] = [:]
 
@@ -42,26 +46,52 @@ struct PresetsPane: View {
     .padding(.horizontal, SettingsView.contentInset)
     .padding(.bottom, 14)
     .onChange(of: section) { selection = [] }
-    #if DEBUG
-      // Opens the sheet for a new preset at once, for screenshots.
-      .onAppear { if ProcessInfo.processInfo.environment["APP_DEBUG_EDITOR"] != nil { isAdding = true } }
-    #endif
+    .onAppear {
+      addFromPendingWindow()
+      #if DEBUG
+        // Opens the sheet for a new preset at once, for screenshots.
+        if ProcessInfo.processInfo.environment["APP_DEBUG_EDITOR"] != nil { add() }
+      #endif
+    }
+    .onChange(of: model.pendingPresetSource) { addFromPendingWindow() }
     .sheet(isPresented: $isAdding) {
-      PresetEditor(preset: nil, unit: settings.units.symbol) { name, target in
-        let preset = settings.presets.addCustom(name: name, target: target)
+      PresetEditor(preset: nil, unit: settings.units.symbol, source: source, startsFromSource: startsFromSource) { name, target, app in
+        let preset = settings.presets.addCustom(name: name, target: target, app: app)
         shortcuts.syncPresets()
         section = PresetGroup.custom.rawValue
         selection = [preset.id]
       }
     }
     .sheet(item: $editing) { preset in
-      PresetEditor(preset: preset, unit: settings.units.symbol) { name, target in
+      PresetEditor(preset: preset, unit: settings.units.symbol, source: source, startsFromSource: false) { name, target, app in
         var updated = preset
         updated.name = name
         updated.target = target
+        updated.app = app
         settings.presets.updateCustom(updated)
       }
     }
+  }
+
+  // Opens the editor for a new preset. It offers the size and the app of the window that the user worked in last.
+  private func add() {
+    source = model.currentPresetSource()
+    startsFromSource = false
+    isAdding = true
+  }
+
+  private func edit(_ preset: Preset) {
+    source = model.currentPresetSource()
+    editing = preset
+  }
+
+  // Opens the editor for a new preset with the size of the window that the popover sent.
+  private func addFromPendingWindow() {
+    guard let pending = model.pendingPresetSource else { return }
+    model.pendingPresetSource = nil
+    source = pending
+    startsFromSource = true
+    isAdding = true
   }
 
   // The groups as a row of pills, so that the window has only one sidebar.
@@ -149,7 +179,7 @@ struct PresetsPane: View {
       } description: {
         Text("Add a size or ratio that you use often, for example `1400x600` for a blog header.")
       } actions: {
-        Button("Add Preset") { isAdding = true }
+        Button("Add Preset") { add() }
       }
     } else {
       ContentUnavailableView("No favorites", systemImage: "star", description: Text("Click the star of a preset to add it here."))
@@ -221,10 +251,10 @@ struct PresetsPane: View {
     } else if preset.isCustom {
       // Custom presets can be selected, edited and deleted.
       base
-        .onTapGesture(count: 2) { editing = preset }
+        .onTapGesture(count: 2) { edit(preset) }
         .onTapGesture { selection = [preset.id] }
         .contextMenu {
-          Button("Edit…") { editing = preset }
+          Button("Edit…") { edit(preset) }
           Button("Delete", role: .destructive) { remove([preset.id]) }
         }
     } else {
@@ -263,6 +293,7 @@ struct PresetsPane: View {
         Text(preset.displayName)
           .lineLimit(1)
           .truncationMode(.tail)
+        if let app = preset.app { AppBadge(app: app) }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       Group {
@@ -312,7 +343,7 @@ struct PresetsPane: View {
     let hasCustom = !settings.presets.presets(in: .custom).isEmpty
     return HStack(spacing: 8) {
       Button {
-        isAdding = true
+        add()
       } label: {
         Label("Add Preset", systemImage: "plus")
       }
@@ -345,20 +376,31 @@ struct PresetEditor: View {
   let preset: Preset?
   // The unit of sizes, for example "px".
   let unit: String
-  let save: (String, PresetTarget) -> Void
+  // The window that the user worked in last. The editor offers its size and its app.
+  let source: PresetWindowSource?
+  let save: (String, PresetTarget, PresetApp?) -> Void
   @Environment(\.dismiss) private var dismiss
   @State private var name: String
   @State private var kind: Kind
   @State private var first: String
   @State private var second: String
+  @State private var app: PresetApp?
 
-  init(preset: Preset?, unit: String, save: @escaping (String, PresetTarget) -> Void) {
+  init(
+    preset: Preset?, unit: String, source: PresetWindowSource?, startsFromSource: Bool,
+    save: @escaping (String, PresetTarget, PresetApp?) -> Void
+  ) {
     self.preset = preset
     self.unit = unit
+    self.source = source
     self.save = save
     var kind = Kind.size
     var first = ""
     var second = ""
+    if startsFromSource, let source {
+      first = String(source.width)
+      second = String(source.height)
+    }
     switch preset?.target {
     case .size(let width, let height):
       first = String(width)
@@ -378,6 +420,16 @@ struct PresetEditor: View {
     _kind = State(initialValue: kind)
     _first = State(initialValue: first)
     _second = State(initialValue: second)
+    _app = State(initialValue: preset?.app)
+  }
+
+  // The apps that the picker offers: the app of the preset and the app of the source window.
+  private var apps: [PresetApp] {
+    var apps: [PresetApp] = []
+    for app in [preset?.app, source?.app].compactMap({ $0 }) where !apps.contains(where: { $0.bundleID == app.bundleID }) {
+      apps.append(app)
+    }
+    return apps
   }
 
   private static func text(_ value: Double) -> String {
@@ -436,10 +488,37 @@ struct PresetEditor: View {
               .opacity(kind == .size ? 1 : 0)
           }
         }
+        if let source {
+          GridRow {
+            Color.clear.frame(width: 1, height: 1)
+            Button {
+              first = String(source.width)
+              second = String(source.height)
+            } label: {
+              HStack(spacing: 5) {
+                if let icon = source.icon {
+                  Image(nsImage: icon).resizable().frame(width: 14, height: 14)
+                }
+                Text("Use window size: \(source.width) × \(source.height) \(unit)")
+              }
+            }
+            .controlSize(.small)
+            .help(source.app.map { Text("Use the size of the \($0.name) window") } ?? Text("Use the size of the front window"))
+            // The row keeps its space for a ratio too, so that nothing moves.
+            .opacity(kind == .size ? 1 : 0)
+            .disabled(kind != .size)
+          }
+        }
         GridRow {
           Text("Result")
           result
             .lineLimit(1)
+        }
+        if !apps.isEmpty {
+          GridRow {
+            Text("Show for")
+            AppScopePicker(apps: apps, selection: $app)
+          }
         }
       }
       HStack {
@@ -449,7 +528,7 @@ struct PresetEditor: View {
         Button(preset == nil ? "Add" : "Save") {
           guard let target else { return }
           let trimmed = name.trimmingCharacters(in: .whitespaces)
-          save(trimmed.isEmpty ? target.label : trimmed, target)
+          save(trimmed.isEmpty ? target.label : trimmed, target, app)
           dismiss()
         }
         .keyboardShortcut(.defaultAction)
@@ -482,5 +561,74 @@ struct PresetEditor: View {
       Text(kind == .size ? "Type the width and the height." : "Type the two numbers of the ratio.")
         .foregroundStyle(.secondary)
     }
+  }
+}
+
+// The icon of the app that a preset is for, or its name when the app is not installed.
+struct AppBadge: View {
+  let app: PresetApp
+
+  var body: some View {
+    Group {
+      if let icon = app.icon {
+        Image(nsImage: icon).resizable().frame(width: 16, height: 16)
+      } else {
+        Text(verbatim: app.name).font(.system(size: 11)).foregroundStyle(.secondary)
+      }
+    }
+    .help("Only for \(app.name)")
+    .accessibilityLabel("Only for \(app.name)")
+  }
+}
+
+// A segmented control to show a preset for all apps or only for one app, with the icon and the name of the app.
+struct AppScopePicker: View {
+  let apps: [PresetApp]
+  @Binding var selection: PresetApp?
+
+  var body: some View {
+    HStack(spacing: 2) {
+      segment(isSelected: selection == nil, help: Text("Show for all apps")) {
+        Text("All apps")
+      } select: {
+        selection = nil
+      }
+      ForEach(apps, id: \.bundleID) { app in
+        segment(isSelected: selection?.bundleID == app.bundleID, help: Text("Show only for \(app.name)")) {
+          HStack(spacing: 5) {
+            if let icon = app.icon {
+              Image(nsImage: icon).resizable().frame(width: 14, height: 14)
+            }
+            Text(verbatim: app.name).lineLimit(1)
+          }
+        } select: {
+          selection = app
+        }
+      }
+    }
+    .padding(2)
+    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    .fixedSize()
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Show for")
+  }
+
+  private func segment(
+    isSelected: Bool, help: Text, @ViewBuilder label: () -> some View, select: @escaping () -> Void
+  ) -> some View {
+    Button(action: select) {
+      label()
+        .padding(.horizontal, 9)
+        .frame(height: 20)
+        .background(
+          isSelected ? Color(nsColor: .controlColor) : .clear,
+          in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+        )
+        .shadow(color: .black.opacity(isSelected ? 0.15 : 0), radius: 0.5, y: 0.5)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .help(help)
+    .accessibilityAddTraits(isSelected ? .isSelected : [])
   }
 }

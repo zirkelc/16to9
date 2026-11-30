@@ -27,6 +27,22 @@ public struct PresetLibrary: Equatable, Sendable {
 
   public func presets(in group: PresetGroup) -> [Preset] { all.filter { $0.group == group } }
 
+  /**
+   The library with only the presets that show for an app: the presets for all apps and the presets for this app.
+   The favorites and the search of the result also have only these presets.
+   */
+  public func available(forApp bundleID: String?) -> PresetLibrary {
+    var library = self
+    library.preferences.custom = preferences.custom.filter { $0.isAvailable(forApp: bundleID) }
+    return library
+  }
+
+  // The presets that show only for the app with the bundle ID.
+  public func appPresets(for bundleID: String?) -> [Preset] {
+    guard let bundleID else { return [] }
+    return all.filter { $0.app?.bundleID == bundleID }
+  }
+
   // Favorites in the order of the user.
   public var favorites: [Preset] { preferences.favorites.compactMap { preset(id: $0) } }
 
@@ -61,8 +77,8 @@ public struct PresetLibrary: Equatable, Sendable {
   }
 
   @discardableResult
-  public mutating func addCustom(name: String, target: PresetTarget) -> Preset {
-    let preset = Preset(id: "custom.\(UUID().uuidString)", name: name, group: .custom, target: target)
+  public mutating func addCustom(name: String, target: PresetTarget, app: PresetApp? = nil) -> Preset {
+    let preset = Preset(id: "custom.\(UUID().uuidString)", name: name, group: .custom, target: target, app: app)
     preferences.custom.append(preset)
     return preset
   }

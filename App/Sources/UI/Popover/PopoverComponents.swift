@@ -32,8 +32,11 @@ struct EntryRow: View {
   let entry: MenuEntry
   let preview: EntryPreview
   let isHighlighted: Bool
+  // Whether the preset is a favorite, or nil when the entry cannot be a favorite.
+  let isFavorite: Bool?
   // Gets true when the pointer enters the entry and false when it leaves.
   let onHover: (Bool) -> Void
+  let toggleFavorite: () -> Void
   let action: () -> Void
 
   var body: some View {
@@ -55,6 +58,7 @@ struct EntryRow: View {
             .font(.system(size: 11))
             .foregroundStyle(isHighlighted ? .white.opacity(0.85) : .secondary.opacity(0.7))
         }
+        if showsFavorite { Color.clear.frame(width: FavoriteButton.size) }
       }
       .padding(.horizontal, 10)
       .frame(height: 28)
@@ -65,12 +69,21 @@ struct EntryRow: View {
     .buttonStyle(.plain)
     .disabled(!preview.isEnabled)
     .opacity(preview.isEnabled ? 1 : 0.4)
-    .onHover(perform: onHover)
     .help(preview.note ?? "")
     .accessibilityLabel(Text(entry.name))
     .accessibilityValue(Text(preview.text.replacingOccurrences(of: "→ ", with: "")))
     .accessibilityHint(Text(preview.note ?? ""))
+    .overlay(alignment: .trailing) {
+      if showsFavorite, let isFavorite {
+        FavoriteButton(isFavorite: isFavorite, isHighlighted: isHighlighted, action: toggleFavorite)
+          .padding(.trailing, 8)
+      }
+    }
+    .onHover(perform: onHover)
   }
+
+  // The star shows on the highlighted entry, so that the list stays calm.
+  private var showsFavorite: Bool { isHighlighted && isFavorite != nil }
 
   private var shortcut: String {
     guard let id = entry.preset?.id else { return "" }
@@ -82,8 +95,11 @@ struct EntryTile: View {
   let entry: MenuEntry
   let preview: EntryPreview
   let isHighlighted: Bool
+  // Whether the preset is a favorite, or nil when the entry cannot be a favorite.
+  let isFavorite: Bool?
   // Gets true when the pointer enters the entry and false when it leaves.
   let onHover: (Bool) -> Void
+  let toggleFavorite: () -> Void
   let action: () -> Void
 
   var body: some View {
@@ -117,11 +133,39 @@ struct EntryTile: View {
     .buttonStyle(.plain)
     .disabled(!preview.isEnabled)
     .opacity(preview.isEnabled ? 1 : 0.4)
-    .onHover(perform: onHover)
     .help(preview.note ?? "")
     .accessibilityLabel(Text(entry.name))
     .accessibilityValue(Text(preview.text.replacingOccurrences(of: "→ ", with: "")))
     .accessibilityHint(Text(preview.note ?? ""))
+    .overlay(alignment: .topTrailing) {
+      if isHighlighted, let isFavorite {
+        FavoriteButton(isFavorite: isFavorite, isHighlighted: isHighlighted, action: toggleFavorite)
+          .padding(4)
+      }
+    }
+    .onHover(perform: onHover)
+  }
+}
+
+// The star that adds the preset of an entry to the favorites, or removes it.
+struct FavoriteButton: View {
+  static let size: CGFloat = 16
+
+  let isFavorite: Bool
+  let isHighlighted: Bool
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Image(systemName: isFavorite ? "star.fill" : "star")
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundStyle(isFavorite ? Color.yellow : isHighlighted ? Color.white : Color.secondary)
+        .frame(width: Self.size, height: Self.size)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .help(isFavorite ? "Remove from favorites" : "Add to favorites")
+    .accessibilityLabel(isFavorite ? "Remove from favorites" : "Add to favorites")
   }
 }
 

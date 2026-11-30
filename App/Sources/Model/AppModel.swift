@@ -18,6 +18,14 @@ struct EntryPreview {
   var note: String? = nil
 }
 
+// The front window as the source of a new preset: its app and its size in the selected units.
+struct PresetWindowSource: Equatable {
+  let app: PresetApp?
+  let icon: NSImage?
+  let width: Int
+  let height: Int
+}
+
 // The result of one resize: the app of the window and its new size as text, for example "1200 × 675 px".
 struct ResizeSummary {
   let app: NSRunningApplication
@@ -53,6 +61,8 @@ final class AppModel {
   @ObservationIgnored var onResize: (ResizeSummary) -> Void = { _ in }
   // The frame of the menu bar icon on the screen, in AppKit coordinates.
   @ObservationIgnored var statusItemFrame: () -> NSRect? = { nil }
+  // A window from which the Presets pane makes a new preset when it shows next.
+  var pendingPresetSource: PresetWindowSource?
 
   init(settings: AppSettings = AppSettings()) {
     self.settings = settings
@@ -134,7 +144,55 @@ final class AppModel {
     presets.map { MenuEntry(id: idPrefix + $0.id, name: $0.displayName, target: $0.target, preset: $0) }
   }
 
-  var favoriteEntries: [MenuEntry] { entries(for: settings.presets.favorites, idPrefix: "favorite.") }
+  var favoriteEntries: [MenuEntry] { entries(for: presets.favorites, idPrefix: "favorite.") }
+
+  // The presets that show for an app: the presets for all apps and the presets only for this app.
+  func presets(for app: NSRunningApplication?) -> PresetLibrary {
+    settings.presets.available(forApp: app?.bundleIdentifier)
+  }
+
+  // The presets that the popover shows for the front app.
+  var presets: PresetLibrary { presets(for: frontApp) }
+
+  // The presets only for the front app. The popover shows them in their own section at the top.
+  var appPresets: [Preset] { settings.presets.appPresets(for: frontApp?.bundleIdentifier) }
+
+  // The front window as the source of a new preset, or nil when the app cannot read the window.
+  func presetSource(from window: WindowSnapshot?) -> PresetWindowSource? {
+    guard let window else { return nil }
+    let upp = unitsPerPoint(for: window)
+    let app = window.app.bundleIdentifier.map { PresetApp(bundleID: $0, name: window.appName) }
+    return PresetWindowSource(
+      app: app, icon: window.app.icon,
+      width: Int((window.frame.width * upp).rounded()), height: Int((window.frame.height * upp).rounded()))
+  }
+
+  // Reads the window of the app that the user worked in last, for a new preset.
+  func currentPresetSource() -> PresetWindowSource? {
+    permission.refresh()
+    guard permission.isGranted, let app = tracker.targetApp else { return nil }
+    return presetSource(from: WindowSnapshot.capture(app: app))
+  }
+
+  // Opens a new preset in the Presets pane with the size of the front window.
+  func savePresetFromFrontWindow() {
+    hidePreview()
+    closePopover()
+    pendingPresetSource = presetSource(from: frontWindow)
+    openSettings(.presets)
+  }
+
+  // Runs the shortcut of a preset. A preset for another app does not change the front window.
+  func runShortcut(_ preset: Preset) {
+    let app = tracker.targetApp
+    guard preset.isAvailable(forApp: app?.bundleIdentifier) else {
+      Log.shortcuts.notice("Preset \(preset.id, privacy: .public) is not for \(app?.bundleIdentifier ?? "none", privacy: .public)")
+      let name = preset.app?.name ?? ""
+      showToast(Toast(kind: .failure, title: String(localized: "This preset is only for \(name)"), detail: preset.displayName), screen: nil)
+      return
+    }
+    resize(to: preset.target)
+  }
 
   // An entry for a size or ratio that the user typed, or nil when the text is not valid.
   func typedEntry(_ text: String) -> MenuEntry? {
@@ -220,7 +278,7 @@ final class AppModel {
       guide.hide()
       return
     }
-    let library = settings.presets
+    let library = presets(for: tracker.targetApp)
     let preset = settings.lastGuidePresetID.flatMap(library.preset(id:)) ?? library.favorites.first ?? library.all.first
     guard let preset else { return }
     showGuide(preset.target, title: preset.displayName, presetID: preset.id)

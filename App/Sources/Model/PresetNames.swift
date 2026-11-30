@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import ResizerCore
 
 extension PresetGroup {
@@ -18,5 +18,13 @@ extension Preset {
   var displayName: String {
     guard group != .custom else { return name }
     return Bundle.main.localizedString(forKey: name, value: name, table: "Presets")
+  }
+}
+
+extension PresetApp {
+  // The icon of the installed app, or nil when no app has the bundle ID.
+  var icon: NSImage? {
+    guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
+    return NSWorkspace.shared.icon(forFile: url.path)
   }
 }

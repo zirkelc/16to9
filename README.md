@@ -13,7 +13,8 @@
 - **Exact sizes.** Select a preset or type `1920x1080`, and the front window gets this size.
 - **Ratios with the smallest change.** Select 16:9, 4:3, 9:16 or type `1.91:1`. 16to9 keeps the width or the height, and changes the window as little as possible.
 - **Guide with rulers.** A frame with rulers shows the target size on the screen, so that you can fit a window, or a part of a window such as a canvas or a video player, by hand. Each edge turns green when the window matches. Snap moves the window into the frame. By default, screenshots and screen recordings do not show the guide.
-- **Presets.** Built-in sizes for social posts (X, LinkedIn, Instagram, YouTube, Open Graph, Product Hunt), screens (Full HD, 4K, MacBook) and Mac App Store screenshots. Add your own presets and put the ones you use most in Favorites.
+- **Presets.** Built-in sizes for social posts (X, LinkedIn, Instagram, YouTube, Open Graph, Product Hunt), screens (Full HD, 4K, MacBook) and Mac App Store screenshots. Add your own presets, and click the star of a preset in the menu to put it in Favorites.
+- **Presets from a window.** Click **+ Add** in the menu to save the size of the front window as a preset. A preset can show only for one app, for example a browser size that shows only while Chrome is in front.
 - **Pixels, not guesses.** Sizes are in screenshot pixels, so a window screenshot has exactly the size you select, also on a Retina screen. You can change to points in Settings.
 - **Shortcuts.** Show the guide from any app with ⌃⌥G, give each preset its own shortcut, and undo the last resize.
 - **Preview.** While you point at a size in the menu, a frame on the screen shows the new size before you click.
