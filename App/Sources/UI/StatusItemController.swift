@@ -8,6 +8,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
   private let model: AppModel
   private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
   private let popover = NSPopover()
+  // The time at which the popover started to close, to tell a click that closed it from a click that opens it.
+  private var closeTime = Date.distantPast
 
   init(model: AppModel) {
     self.model = model
@@ -22,10 +24,13 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
       button.setAccessibilityLabel("16to9")
       button.target = self
       button.action = #selector(togglePopover)
+      // Like a menu, the popover opens when the mouse button goes down, not when it goes up.
+      button.sendAction(on: [.leftMouseDown])
     }
 
     popover.behavior = .transient
-    popover.animates = true
+    // Without the animation, the popover shows at once.
+    popover.animates = false
     popover.delegate = self
 
     model.closePopover = { [weak self] in self?.popover.performClose(nil) }
@@ -33,6 +38,10 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
       guard let button = self?.item.button, let window = button.window else { return nil }
       return window.convertToScreen(button.convert(button.bounds, to: nil))
     }
+  }
+
+  func popoverWillClose(_ notification: Notification) {
+    closeTime = Date()
   }
 
   func popoverDidClose(_ notification: Notification) {
@@ -44,6 +53,11 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
       popover.performClose(nil)
       return
     }
+    /**
+     A click on the icon while the popover shows closes the popover before the action comes, because the
+     popover closes on each click outside of it. That click must not open the popover again.
+     */
+    if Date().timeIntervalSince(closeTime) < 0.3 { return }
     guard let button = item.button else { return }
     model.refreshFrontWindow()
     /**

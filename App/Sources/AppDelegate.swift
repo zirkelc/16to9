@@ -1,5 +1,6 @@
 import AppKit
 import ResizerCore
+import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
   private var model: AppModel!
@@ -47,6 +48,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task {
           try? await Task.sleep(for: .seconds(1))
           statusItem.togglePopover()
+        }
+      case "popover-timing":
+        // Builds the popover view off the screen a few times and logs the time of each step.
+        Task {
+          try? await Task.sleep(for: .seconds(1))
+          for _ in 0..<4 {
+            var start = Date()
+            model.refreshFrontWindow()
+            let read = Int(Date().timeIntervalSince(start) * 1000)
+            start = Date()
+            let controller = NSHostingController(rootView: PopoverView(model: model))
+            controller.sizingOptions = .preferredContentSize
+            let window = NSWindow(contentViewController: controller)
+            window.contentView?.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            let build = Int(Date().timeIntervalSince(start) * 1000)
+            FileHandle.standardError.write("read \(read) ms, build \(build) ms, size \(controller.preferredContentSize)\n".data(using: .utf8)!)
+            try? await Task.sleep(for: .milliseconds(300))
+          }
+          NSApp.terminate(nil)
         }
       case "guide": model.showGuide(.size(width: 1920, height: 1080), title: "Full HD", presetID: nil)
       case "guide-snap":
