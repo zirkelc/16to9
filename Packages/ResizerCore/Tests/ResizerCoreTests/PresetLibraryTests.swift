@@ -215,6 +215,32 @@ struct PresetLibraryTests {
     #expect(decoded.custom.first?.app == nil)
   }
 
+  @Test("a stored preset without a scope sizes the window")
+  func decodesWithoutScope() throws {
+    // Arrange
+    let json = #"{"favorites":[],"custom":[{"id":"custom.1","name":"Wide","group":"custom","target":{"size":{"width":1400,"height":600}}}]}"#
+
+    // Act
+    let decoded = try JSONDecoder().decode(PresetPreferences.self, from: Data(json.utf8))
+
+    // Assert
+    #expect(decoded.custom.first?.scope == .window)
+  }
+
+  @Test("a preset for the content keeps its scope")
+  func keepsContentScope() throws {
+    // Arrange
+    var library = PresetLibrary()
+    library.addCustom(name: "Page", target: .size(width: 1280, height: 800), scope: .content)
+
+    // Act
+    let data = try JSONEncoder().encode(library.preferences)
+    let decoded = try JSONDecoder().decode(PresetPreferences.self, from: data)
+
+    // Assert
+    #expect(decoded.custom.first?.scope == .content)
+  }
+
   private static let chrome = PresetApp(bundleID: "com.google.Chrome", name: "Google Chrome")
   private static let safari = PresetApp(bundleID: "com.apple.Safari", name: "Safari")
 }

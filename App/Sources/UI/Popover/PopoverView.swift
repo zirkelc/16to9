@@ -214,7 +214,7 @@ struct PopoverView: View {
   }
 
   private func move(by step: Int) -> KeyPress.Result {
-    let entries = navigableEntries.filter { model.preview(for: $0.target).isEnabled }
+    let entries = navigableEntries.filter { model.preview(for: $0).isEnabled }
     guard !entries.isEmpty else { return .ignored }
     // From the footer, the up arrow goes to the last entry, which is above the footer.
     if highlightedFooterAction != nil {
@@ -270,7 +270,7 @@ struct PopoverView: View {
   // Shows the frame of the highlighted entry on the screen, or hides it when no entry that can run is highlighted.
   private func updatePreview() {
     guard previewActive, let entry = navigableEntries.first(where: { $0.id == highlighted }),
-      model.preview(for: entry.target).isEnabled
+      model.preview(for: entry).isEnabled
     else {
       model.hidePreview()
       return
@@ -411,7 +411,7 @@ struct PopoverView: View {
   private func row(_ entry: MenuEntry) -> some View {
     EntryRow(
       entry: entry,
-      preview: model.preview(for: entry.target),
+      preview: model.preview(for: entry),
       isHighlighted: highlighted == entry.id,
       isFavorite: isFavorite(entry),
       onHover: { inside in hover(entry, inside: inside) },
@@ -499,7 +499,7 @@ struct PopoverView: View {
           ForEach(entries) { entry in
             EntryTile(
               entry: entry,
-              preview: model.preview(for: entry.target),
+              preview: model.preview(for: entry),
               isHighlighted: highlighted == entry.id,
               isFavorite: isFavorite(entry),
               onHover: { inside in hover(entry, inside: inside) },
@@ -573,7 +573,7 @@ struct PopoverView: View {
   }
 
   private func perform(_ entry: MenuEntry) {
-    guard model.preview(for: entry.target).isEnabled else { return }
+    guard model.preview(for: entry).isEnabled else { return }
     model.perform(entry)
   }
 }

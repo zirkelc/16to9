@@ -77,8 +77,8 @@ public struct PresetLibrary: Equatable, Sendable {
   }
 
   @discardableResult
-  public mutating func addCustom(name: String, target: PresetTarget, app: PresetApp? = nil) -> Preset {
-    let preset = Preset(id: "custom.\(UUID().uuidString)", name: name, group: .custom, target: target, app: app)
+  public mutating func addCustom(name: String, target: PresetTarget, app: PresetApp? = nil, scope: SizeScope = .window) -> Preset {
+    let preset = Preset(id: "custom.\(UUID().uuidString)", name: name, group: .custom, target: target, app: app, scope: scope)
     preferences.custom.append(preset)
     return preset
   }

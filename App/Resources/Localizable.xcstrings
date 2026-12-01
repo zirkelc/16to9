@@ -577,6 +577,46 @@
         }
       }
     },
+    "Content" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inhalt"
+          }
+        }
+      }
+    },
+    "Content area of %@ saved" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inhaltsbereich von %@ gespeichert"
+          }
+        }
+      }
+    },
+    "Content presets size the page of a browser without its toolbars. For other apps, show the guide, fit the area into the frame, and click the content button next to Snap." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inhaltsvorgaben ändern die Größe der Seite eines Browsers ohne seine Symbolleisten. Für andere Apps zeige die Hilfslinien, passe den Bereich in den Rahmen ein und klicke auf die Inhaltstaste neben „Einrasten“."
+          }
+        }
+      }
+    },
+    "Content presets use it for this app" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inhaltsvorgaben verwenden ihn für diese App"
+          }
+        }
+      }
+    },
     "Continue" : {
       "localizations" : {
         "de" : {
@@ -736,6 +776,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Von Hand ausrichten mit den Hilfslinien"
+          }
+        }
+      }
+    },
+    "Fit the content area of a window into the frame to save it" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passe den Inhaltsbereich eines Fensters in den Rahmen ein, um ihn zu speichern"
           }
         }
       }
@@ -1141,6 +1191,16 @@
         }
       }
     },
+    "No content area found in %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Inhaltsbereich in %@ gefunden"
+          }
+        }
+      }
+    },
     "No custom presets" : {
       "localizations" : {
         "de" : {
@@ -1211,6 +1271,16 @@
         }
       }
     },
+    "None" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine"
+          }
+        }
+      }
+    },
     "Not available in this build" : {
       "localizations" : {
         "de" : {
@@ -1237,6 +1307,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nur für %@"
+          }
+        }
+      }
+    },
+    "Only the content, for example the page in a browser, without toolbars and tabs" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur der Inhalt, zum Beispiel die Seite in einem Browser, ohne Symbolleisten und Tabs"
           }
         }
       }
@@ -1524,12 +1604,52 @@
         }
       }
     },
+    "Save it with the guide" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speichere ihn mit den Hilfslinien"
+          }
+        }
+      }
+    },
+    "Save the frame as the content area" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rahmen als Inhaltsbereich speichern"
+          }
+        }
+      }
+    },
+    "Save the frame as the content area of %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rahmen als Inhaltsbereich von %@ speichern"
+          }
+        }
+      }
+    },
     "Save the window size as a preset" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fenstergröße als Vorgabe speichern"
+          }
+        }
+      }
+    },
+    "Saved content areas" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespeicherte Inhaltsbereiche"
           }
         }
       }
@@ -1784,6 +1904,16 @@
         }
       }
     },
+    "Size of" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größe von"
+          }
+        }
+      }
+    },
     "Size or ratio" : {
       "localizations" : {
         "de" : {
@@ -1820,6 +1950,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Größen für Beiträge, Titelbilder und Bilder in sozialen Netzwerken."
+          }
+        }
+      }
+    },
+    "Sizes the content, for example the page in a browser" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ändert die Größe des Inhalts, zum Beispiel der Seite in einem Browser"
           }
         }
       }
@@ -1950,6 +2090,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die kurze Einführung vom ersten Start."
+          }
+        }
+      }
+    },
+    "The whole window" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ganze Fenster"
           }
         }
       }
@@ -2134,6 +2284,36 @@
         }
       }
     },
+    "Use content size: %@ × %@ %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inhaltsgröße verwenden: %1$@ × %2$@ %3$@"
+          }
+        }
+      }
+    },
+    "Use the content size of the %@ window" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inhaltsgröße des Fensters von %@ verwenden"
+          }
+        }
+      }
+    },
+    "Use the content size of the front window" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inhaltsgröße des vorderen Fensters verwenden"
+          }
+        }
+      }
+    },
     "Use the size of the %@ window" : {
       "localizations" : {
         "de" : {
@@ -2164,12 +2344,12 @@
         }
       }
     },
-    "Use window size: %lld × %lld %@" : {
+    "Use window size: %@ × %@ %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fenstergröße verwenden: %1$lld × %2$lld %3$@"
+            "value" : "Fenstergröße verwenden: %1$@ × %2$@ %3$@"
           }
         }
       }
@@ -2350,6 +2530,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Größe passt, in den Rahmen bewegen"
+          }
+        }
+      }
+    },
+    "the app" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "die App"
           }
         }
       }

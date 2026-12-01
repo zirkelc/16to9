@@ -55,19 +55,20 @@ struct PresetsPane: View {
     }
     .onChange(of: model.pendingPresetSource) { addFromPendingWindow() }
     .sheet(isPresented: $isAdding) {
-      PresetEditor(preset: nil, unit: settings.units.symbol, source: source, startsFromSource: startsFromSource) { name, target, app in
-        let preset = settings.presets.addCustom(name: name, target: target, app: app)
+      PresetEditor(preset: nil, unit: settings.units.symbol, source: source, startsFromSource: startsFromSource) { name, target, app, scope in
+        let preset = settings.presets.addCustom(name: name, target: target, app: app, scope: scope)
         shortcuts.syncPresets()
         section = PresetGroup.custom.rawValue
         selection = [preset.id]
       }
     }
     .sheet(item: $editing) { preset in
-      PresetEditor(preset: preset, unit: settings.units.symbol, source: source, startsFromSource: false) { name, target, app in
+      PresetEditor(preset: preset, unit: settings.units.symbol, source: source, startsFromSource: false) { name, target, app, scope in
         var updated = preset
         updated.name = name
         updated.target = target
         updated.app = app
+        updated.scope = scope
         settings.presets.updateCustom(updated)
       }
     }
@@ -288,12 +289,13 @@ struct PresetsPane: View {
     let target = preset.target
     return HStack(spacing: Column.spacing) {
       HStack(spacing: 9) {
-        RatioGlyph(ratio: target.ratioValue)
+        RatioGlyph(ratio: target.ratioValue, scope: preset.scope)
           .frame(width: 20)
         Text(preset.displayName)
           .lineLimit(1)
           .truncationMode(.tail)
         if let app = preset.app { AppBadge(app: app) }
+        if preset.scope == .content { ContentBadge() }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       Group {
@@ -378,17 +380,18 @@ struct PresetEditor: View {
   let unit: String
   // The window that the user worked in last. The editor offers its size and its app.
   let source: PresetWindowSource?
-  let save: (String, PresetTarget, PresetApp?) -> Void
+  let save: (String, PresetTarget, PresetApp?, SizeScope) -> Void
   @Environment(\.dismiss) private var dismiss
   @State private var name: String
   @State private var kind: Kind
   @State private var first: String
   @State private var second: String
   @State private var app: PresetApp?
+  @State private var scope: SizeScope
 
   init(
     preset: Preset?, unit: String, source: PresetWindowSource?, startsFromSource: Bool,
-    save: @escaping (String, PresetTarget, PresetApp?) -> Void
+    save: @escaping (String, PresetTarget, PresetApp?, SizeScope) -> Void
   ) {
     self.preset = preset
     self.unit = unit
@@ -421,6 +424,20 @@ struct PresetEditor: View {
     _first = State(initialValue: first)
     _second = State(initialValue: second)
     _app = State(initialValue: preset?.app)
+    var scope = preset?.scope ?? .window
+    #if DEBUG
+      if ProcessInfo.processInfo.environment["APP_DEBUG_EDITOR"] == "content" { scope = .content }
+    #endif
+    _scope = State(initialValue: scope)
+  }
+
+  // The size of the source window for the selected scope, or nil when the app cannot find the content area.
+  private var sourceSize: (width: Int, height: Int)? {
+    guard let source else { return nil }
+    switch scope {
+    case .window: return (source.width, source.height)
+    case .content: return source.content
+    }
   }
 
   // The apps that the picker offers: the app of the preset and the app of the source window.
@@ -471,6 +488,26 @@ struct PresetEditor: View {
           }
         }
         GridRow {
+          Text("Size of")
+          Picker("Size of", selection: $scope) {
+            Text("Window").tag(SizeScope.window)
+              .help("The whole window")
+            Text("Content").tag(SizeScope.content)
+              .help("Only the content, for example the page in a browser, without toolbars and tabs")
+          }
+          .labelsHidden()
+          .pickerStyle(.segmented)
+          .fixedSize()
+          .onChange(of: scope) { old, _ in
+            // A size from the source window changes with the scope. A typed size stays.
+            guard let source else { return }
+            let oldSize = old == .window ? (source.width, source.height) : source.content
+            guard let oldSize, first == String(oldSize.0), second == String(oldSize.1), let newSize = sourceSize else { return }
+            first = String(newSize.width)
+            second = String(newSize.height)
+          }
+        }
+        GridRow {
           // Both labels take space, so that the label column keeps its width when the type changes.
           ZStack(alignment: .trailing) {
             Text("Size").opacity(kind == .size ? 1 : 0)
@@ -491,22 +528,7 @@ struct PresetEditor: View {
         if let source {
           GridRow {
             Color.clear.frame(width: 1, height: 1)
-            Button {
-              first = String(source.width)
-              second = String(source.height)
-            } label: {
-              HStack(spacing: 5) {
-                if let icon = source.icon {
-                  Image(nsImage: icon).resizable().frame(width: 14, height: 14)
-                }
-                Text("Use window size: \(source.width) × \(source.height) \(unit)")
-              }
-            }
-            .controlSize(.small)
-            .help(source.app.map { Text("Use the size of the \($0.name) window") } ?? Text("Use the size of the front window"))
-            // The row keeps its space for a ratio too, so that nothing moves.
-            .opacity(kind == .size ? 1 : 0)
-            .disabled(kind != .size)
+            sourceButton(source)
           }
         }
         GridRow {
@@ -528,7 +550,7 @@ struct PresetEditor: View {
         Button(preset == nil ? "Add" : "Save") {
           guard let target else { return }
           let trimmed = name.trimmingCharacters(in: .whitespaces)
-          save(trimmed.isEmpty ? target.label : trimmed, target, app)
+          save(trimmed.isEmpty ? target.label : trimmed, target, app, scope)
           dismiss()
         }
         .keyboardShortcut(.defaultAction)
@@ -537,6 +559,41 @@ struct PresetEditor: View {
     }
     .padding(20)
     .frame(width: 400)
+  }
+
+  // Fills in the size of the source window, or of its content area.
+  private func sourceButton(_ source: PresetWindowSource) -> some View {
+    let size = sourceSize ?? (source.width, source.height)
+    return Button {
+      first = String(size.width)
+      second = String(size.height)
+    } label: {
+      HStack(spacing: 5) {
+        if let icon = source.icon {
+          Image(nsImage: icon).resizable().frame(width: 14, height: 14)
+        }
+        // The numbers are passed as text, so that they show without digit grouping, as all sizes in the app.
+        if scope == .content {
+          Text("Use content size: \(String(size.width)) × \(String(size.height)) \(unit)")
+        } else {
+          Text("Use window size: \(String(size.width)) × \(String(size.height)) \(unit)")
+        }
+      }
+    }
+    .controlSize(.small)
+    .help(sourceHelp(source))
+    // The row keeps its space for a ratio too, so that nothing moves.
+    .opacity(kind == .size && sourceSize != nil ? 1 : 0)
+    .disabled(kind != .size || sourceSize == nil)
+  }
+
+  private func sourceHelp(_ source: PresetWindowSource) -> Text {
+    switch (scope, source.app) {
+    case (.content, let app?): Text("Use the content size of the \(app.name) window")
+    case (.content, nil): Text("Use the content size of the front window")
+    case (.window, let app?): Text("Use the size of the \(app.name) window")
+    case (.window, nil): Text("Use the size of the front window")
+    }
   }
 
   private func numberField(_ label: LocalizedStringKey, text: Binding<String>, prompt: String) -> some View {
@@ -551,7 +608,7 @@ struct PresetEditor: View {
   private var result: some View {
     if let target {
       HStack(spacing: 6) {
-        RatioGlyph(ratio: target.ratioValue)
+        RatioGlyph(ratio: target.ratioValue, scope: scope)
         Text(target.isRatio ? "Ratio \(target.label)" : "\(target.label) · \(target.ratioLabel)")
       }
     } else if isComplete {
@@ -630,5 +687,18 @@ struct AppScopePicker: View {
     .buttonStyle(.plain)
     .help(help)
     .accessibilityAddTraits(isSelected ? .isSelected : [])
+  }
+}
+
+// Shows that a preset sizes only the content of a window.
+struct ContentBadge: View {
+  var body: some View {
+    Text("Content")
+      .font(.system(size: 10, weight: .medium))
+      .foregroundStyle(.secondary)
+      .padding(.horizontal, 5)
+      .padding(.vertical, 1)
+      .background(Capsule().fill(Color.primary.opacity(0.08)))
+      .help("Sizes the content, for example the page in a browser")
   }
 }

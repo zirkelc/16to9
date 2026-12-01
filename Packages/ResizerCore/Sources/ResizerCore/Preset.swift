@@ -36,13 +36,31 @@ public struct Preset: Codable, Hashable, Identifiable, Sendable {
   public var target: PresetTarget
   // The only app for which the preset shows, or nil for all apps.
   public var app: PresetApp?
+  // Whether the size is for the whole window or only for its content.
+  public var scope: SizeScope
 
-  public init(id: String, name: String, group: PresetGroup, target: PresetTarget, app: PresetApp? = nil) {
+  public init(id: String, name: String, group: PresetGroup, target: PresetTarget, app: PresetApp? = nil, scope: SizeScope = .window) {
     self.id = id
     self.name = name
     self.group = group
     self.target = target
     self.app = app
+    self.scope = scope
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case id, name, group, target, app, scope
+  }
+
+  // Presets that were stored before presets had a scope are for the window.
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = try container.decode(String.self, forKey: .id)
+    name = try container.decode(String.self, forKey: .name)
+    group = try container.decode(PresetGroup.self, forKey: .group)
+    target = try container.decode(PresetTarget.self, forKey: .target)
+    app = try container.decodeIfPresent(PresetApp.self, forKey: .app)
+    scope = try container.decodeIfPresent(SizeScope.self, forKey: .scope) ?? .window
   }
 
   public var isCustom: Bool { group == .custom }

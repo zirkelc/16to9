@@ -47,8 +47,11 @@ struct AXWindow {
     self.timeout = timeout
   }
 
-  var frame: CGRect? {
-    guard let origin = pointValue(kAXPositionAttribute), let size = sizeValue(kAXSizeAttribute) else { return nil }
+  var frame: CGRect? { Self.frame(of: element) }
+
+  // The frame of any element, in the same coordinates as the frame of a window.
+  static func frame(of element: AXUIElement) -> CGRect? {
+    guard let origin = pointValue(element, kAXPositionAttribute), let size = sizeValue(element, kAXSizeAttribute) else { return nil }
     return CGRect(origin: origin, size: size)
   }
 
@@ -103,14 +106,14 @@ struct AXWindow {
     if result != .success { Log.resize.error("Set position failed: AXError \(result.rawValue, privacy: .public)") }
   }
 
-  private func pointValue(_ attribute: String) -> CGPoint? {
-    guard let value = Self.copyValue(element, attribute) else { return nil }
+  private static func pointValue(_ element: AXUIElement, _ attribute: String) -> CGPoint? {
+    guard let value = copyValue(element, attribute) else { return nil }
     var point = CGPoint.zero
     return AXValueGetValue(value, .cgPoint, &point) ? point : nil
   }
 
-  private func sizeValue(_ attribute: String) -> CGSize? {
-    guard let value = Self.copyValue(element, attribute) else { return nil }
+  private static func sizeValue(_ element: AXUIElement, _ attribute: String) -> CGSize? {
+    guard let value = copyValue(element, attribute) else { return nil }
     var size = CGSize.zero
     return AXValueGetValue(value, .cgSize, &size) ? size : nil
   }

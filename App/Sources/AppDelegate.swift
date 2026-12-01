@@ -93,12 +93,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           model.refreshFrontWindow()
           model.showPreview(for: MenuEntry(id: "debug", name: target.label, target: target, preset: nil))
         }
-      case let command where command.hasPrefix("resize:"):
-        guard let target = SizeInput.parse(String(command.dropFirst(7))) else { return }
+      case let command where command.hasPrefix("resize:") || command.hasPrefix("content:"):
+        let scope: SizeScope = command.hasPrefix("content:") ? .content : .window
+        guard let target = SizeInput.parse(String(command.drop { $0 != ":" }.dropFirst())) else { return }
         Task {
           try? await Task.sleep(for: .seconds(1))
-          model.resize(to: target)
-          try? await Task.sleep(for: .seconds(1))
+          model.resize(to: target, scope: scope)
+          try? await Task.sleep(for: .seconds(3))
           let frame = model.tracker.targetApp.flatMap { AXWindow.focused(pid: $0.processIdentifier)?.frame }
           FileHandle.standardError.write("frame after resize: \(String(describing: frame))\n".data(using: .utf8)!)
         }

@@ -71,6 +71,17 @@ struct GuideHUDView: View {
         .hudHover(String(localized: "Move and resize the front window to the frame"), highlight: false)
 
       Button {
+        guide.onSaveContentArea()
+      } label: {
+        Image(systemName: "rectangle.inset.filled")
+          .frame(width: 24, height: 22)
+      }
+      .buttonStyle(HUDIconButtonStyle())
+      .disabled(!guide.permission.isGranted || !guide.canSaveContentArea)
+      .hudHover(contentAreaTip)
+      .accessibilityLabel("Save the frame as the content area")
+
+      Button {
         guide.center()
       } label: {
         Image(systemName: "align.horizontal.center")
@@ -266,5 +277,14 @@ private struct HUDHover: ViewModifier {
       guard !Task.isCancelled else { return }
       withAnimation(.easeOut(duration: 0.12)) { showsTip = true }
     }
+  }
+}
+
+extension GuideHUDView {
+  fileprivate var contentAreaTip: String {
+    let name = guide.windowAppName ?? String(localized: "the app")
+    return guide.canSaveContentArea
+      ? String(localized: "Save the frame as the content area of \(name)")
+      : String(localized: "Fit the content area of a window into the frame to save it")
   }
 }

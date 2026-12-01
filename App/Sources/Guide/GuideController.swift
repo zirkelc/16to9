@@ -20,11 +20,14 @@ final class GuideController {
   private(set) var match: GuideMatch?
   private(set) var windowSize: CGSize?
   private(set) var windowAppName: String?
+  // The frame of the front window, read ten times a second.
+  private(set) var windowFrame: CGRect?
 
   @ObservationIgnored let settings: AppSettings
   @ObservationIgnored let tracker: FrontAppTracker
   @ObservationIgnored let permission: AccessibilityPermission
   @ObservationIgnored var onSnap: () -> Void = {}
+  @ObservationIgnored var onSaveContentArea: () -> Void = {}
   @ObservationIgnored var onRequestPermission: () -> Void = {}
 
   @ObservationIgnored private let overlayPanel = FloatingPanel(clickThrough: true)
@@ -147,6 +150,12 @@ final class GuideController {
 
   func snap() { onSnap() }
 
+  // The frame is in the front window and smaller than it, so it can be the content area of the window.
+  var canSaveContentArea: Bool {
+    guard let windowFrame else { return false }
+    return ContentInsets(window: windowFrame, content: frame).isValid && windowFrame != frame
+  }
+
   private func layoutTag() {
     guard let screen else { return }
     let visible = screen.visibleFrame
@@ -187,8 +196,10 @@ final class GuideController {
       let windowFrame = window.frame
     else {
       if match != nil { match = nil }
+      if windowFrame != nil { windowFrame = nil }
       return
     }
+    if self.windowFrame != windowFrame { self.windowFrame = windowFrame }
     let newMatch = GuideGeometry.compare(window: windowFrame, guide: frame, unitsPerPoint: unitsPerPoint)
     if newMatch != match { match = newMatch }
     if windowSize != windowFrame.size { windowSize = windowFrame.size }

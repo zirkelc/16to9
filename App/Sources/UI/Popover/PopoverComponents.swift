@@ -2,16 +2,20 @@ import KeyboardShortcuts
 import ResizerCore
 import SwiftUI
 
-// A small rectangle with the ratio of a preset.
+// A small rectangle with the ratio of a preset. A preset for the content of a window has a filled rectangle.
 struct RatioGlyph: View {
   let ratio: Double
   var box = CGSize(width: 18, height: 13)
   var lineWidth: CGFloat = 1.5
+  var scope: SizeScope = .window
 
   var body: some View {
     let size = fittedSize
     RoundedRectangle(cornerRadius: 2, style: .continuous)
       .strokeBorder(lineWidth: lineWidth)
+      .background(
+        RoundedRectangle(cornerRadius: 2, style: .continuous).fill(.primary.opacity(scope == .content ? 0.45 : 0))
+      )
       .frame(width: size.width, height: size.height)
       .frame(width: box.width, height: box.height)
       .accessibilityHidden(true)
@@ -42,7 +46,7 @@ struct EntryRow: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 10) {
-        RatioGlyph(ratio: entry.target.ratioValue)
+        RatioGlyph(ratio: entry.target.ratioValue, scope: entry.scope)
           .frame(width: 20)
         Text(entry.name)
           .lineLimit(1)
@@ -69,7 +73,7 @@ struct EntryRow: View {
     .buttonStyle(.plain)
     .disabled(!preview.isEnabled)
     .opacity(preview.isEnabled ? 1 : 0.4)
-    .help(preview.note ?? "")
+    .help(preview.note ?? entry.scopeHelp)
     .accessibilityLabel(Text(entry.name))
     .accessibilityValue(Text(preview.text.replacingOccurrences(of: "→ ", with: "")))
     .accessibilityHint(Text(preview.note ?? ""))
@@ -105,7 +109,7 @@ struct EntryTile: View {
   var body: some View {
     Button(action: action) {
       VStack(spacing: 4) {
-        RatioGlyph(ratio: entry.target.ratioValue, box: CGSize(width: 34, height: 24))
+        RatioGlyph(ratio: entry.target.ratioValue, box: CGSize(width: 34, height: 24), scope: entry.scope)
           .frame(maxHeight: .infinity)
         Text(entry.name)
           .font(.system(size: 11.5, weight: .medium))
@@ -133,7 +137,7 @@ struct EntryTile: View {
     .buttonStyle(.plain)
     .disabled(!preview.isEnabled)
     .opacity(preview.isEnabled ? 1 : 0.4)
-    .help(preview.note ?? "")
+    .help(preview.note ?? entry.scopeHelp)
     .accessibilityLabel(Text(entry.name))
     .accessibilityValue(Text(preview.text.replacingOccurrences(of: "→ ", with: "")))
     .accessibilityHint(Text(preview.note ?? ""))
@@ -225,4 +229,11 @@ enum PopoverMetrics {
   static let tileHeight: CGFloat = 80
   static let tileSpacing: CGFloat = 6
   static let maxContentHeight: CGFloat = 430
+}
+
+extension MenuEntry {
+  // The help of an entry for the content of a window, which looks almost like an entry for the window.
+  var scopeHelp: String {
+    scope == .content ? String(localized: "Sizes the content, for example the page in a browser") : ""
+  }
 }

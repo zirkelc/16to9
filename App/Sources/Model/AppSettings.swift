@@ -116,6 +116,25 @@ final class AppSettings {
     }
   }
 
+  // The content areas that the user saved with the guide, one for each app.
+  var contentAreas: [SavedContentArea] {
+    didSet {
+      guard contentAreas != oldValue else { return }
+      if let data = try? JSONEncoder().encode(contentAreas) {
+        defaults.set(data, forKey: Key.contentAreas)
+      }
+    }
+  }
+
+  func savedContentInsets(for bundleID: String?) -> ContentInsets? {
+    contentAreas.first { $0.app.bundleID == bundleID }?.insets
+  }
+
+  func saveContentArea(_ area: SavedContentArea) {
+    contentAreas.removeAll { $0.app.bundleID == area.app.bundleID }
+    contentAreas.append(area)
+  }
+
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
     units = Self.load(defaults, Key.units, .pixels)
@@ -144,6 +163,7 @@ final class AppSettings {
       preferences = stored
     }
     presets = PresetLibrary(preferences: preferences)
+    contentAreas = defaults.data(forKey: Key.contentAreas).flatMap { try? JSONDecoder().decode([SavedContentArea].self, from: $0) } ?? []
   }
 
   // Reads a Boolean value, also from a launch argument such as "-dimOutsideGuide NO".
@@ -174,5 +194,6 @@ final class AppSettings {
     static let lastTourVersion = "lastTourVersion"
     static let lastGuidePresetID = "lastGuidePresetID"
     static let presetPreferences = "presetPreferences"
+    static let contentAreas = "contentAreas"
   }
 }
