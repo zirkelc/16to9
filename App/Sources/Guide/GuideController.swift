@@ -17,6 +17,12 @@ final class GuideController {
   private(set) var screen: ScreenInfo?
   private(set) var target: PresetTarget?
   private(set) var title = ""
+  // The part of the window that the frame is for: the whole window, or only its content.
+  private(set) var scope = SizeScope.window
+  // The content area of the window, for a content preset. The frame is then the content, without toolbars.
+  private(set) var contentInsets: ContentInsets?
+  // The name and the symbol of the part that gets the size, for example "Page".
+  private(set) var area = AreaName(scope: .window, app: nil)
   private(set) var match: GuideMatch?
   private(set) var windowSize: CGSize?
   private(set) var windowAppName: String?
@@ -27,7 +33,6 @@ final class GuideController {
   @ObservationIgnored let tracker: FrontAppTracker
   @ObservationIgnored let permission: AccessibilityPermission
   @ObservationIgnored var onSnap: () -> Void = {}
-  @ObservationIgnored var onSaveContentArea: () -> Void = {}
   @ObservationIgnored var onRequestPermission: () -> Void = {}
 
   @ObservationIgnored private let overlayPanel = FloatingPanel(clickThrough: true)
@@ -37,6 +42,10 @@ final class GuideController {
   @ObservationIgnored private var dragStart: (mouse: CGPoint, frame: CGRect)?
   @ObservationIgnored private var screenObserver: NSObjectProtocol?
   @ObservationIgnored private let keyTap = GuideKeyTap()
+  #if DEBUG
+    // The app whose window the guide reads in place of the front app, for screenshots.
+    @ObservationIgnored var debugApp: NSRunningApplication?
+  #endif
 
   // The bar panel has room above the bar for the tooltips of its buttons.
   static let hudTipSpace: CGFloat = 14
@@ -72,7 +81,7 @@ final class GuideController {
     (Int((frame.width * unitsPerPoint).rounded()), Int((frame.height * unitsPerPoint).rounded()))
   }
 
-  func show(target: PresetTarget, title: String, window: WindowSnapshot?) {
+  func show(target: PresetTarget, title: String, window: WindowSnapshot?, scope: SizeScope = .window, content: ContentInsets? = nil) {
     guard let screen = window?.screen ?? ScreenInfo.main else {
       Log.guide.error("Show: no screen found")
       return
@@ -81,9 +90,12 @@ final class GuideController {
     self.screen = screen
     self.target = target
     self.title = title
+    self.scope = scope
+    contentInsets = scope == .content ? content : nil
+    area = AreaName(scope: contentInsets == nil ? .window : .content, app: window?.app)
     frame = GuideGeometry.frame(
       for: target, window: window?.frame, visible: screen.visibleFrame, unitsPerPoint: screen.unitsPerPoint(settings.units),
-      mode: settings.fitMode)
+      mode: settings.fitMode, content: contentInsets)
     match = nil
     windowSize = nil
     isVisible = true
@@ -150,11 +162,8 @@ final class GuideController {
 
   func snap() { onSnap() }
 
-  // The frame is in the front window and smaller than it, so it can be the content area of the window.
-  var canSaveContentArea: Bool {
-    guard let windowFrame else { return false }
-    return ContentInsets(window: windowFrame, content: frame).isValid && windowFrame != frame
-  }
+  // The window frame that makes the window match the frame: for a content guide, the frame plus the toolbars.
+  var snapFrame: CGRect { contentInsets?.windowFrame(forContent: frame) ?? frame }
 
   private func layoutTag() {
     guard let screen else { return }
@@ -191,7 +200,11 @@ final class GuideController {
   }
 
   private func readWindow() {
-    guard permission.isGranted, let app = tracker.targetApp,
+    var trackedApp = tracker.targetApp
+    #if DEBUG
+      if let debugApp { trackedApp = debugApp }
+    #endif
+    guard permission.isGranted, let app = trackedApp,
       let window = AXWindow.focused(pid: app.processIdentifier, timeout: AXWindow.trackingTimeout),
       let windowFrame = window.frame
     else {
@@ -200,9 +213,11 @@ final class GuideController {
       return
     }
     if self.windowFrame != windowFrame { self.windowFrame = windowFrame }
-    let newMatch = GuideGeometry.compare(window: windowFrame, guide: frame, unitsPerPoint: unitsPerPoint)
+    // A content guide compares its frame with the content of the window.
+    let compared = contentInsets?.contentFrame(forWindow: windowFrame) ?? windowFrame
+    let newMatch = GuideGeometry.compare(window: compared, guide: frame, unitsPerPoint: unitsPerPoint)
     if newMatch != match { match = newMatch }
-    if windowSize != windowFrame.size { windowSize = windowFrame.size }
+    if windowSize != compared.size { windowSize = compared.size }
     let name = app.localizedName
     if windowAppName != name { windowAppName = name }
   }

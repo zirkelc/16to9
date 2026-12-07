@@ -55,7 +55,9 @@ struct PresetsPane: View {
     }
     .onChange(of: model.pendingPresetSource) { addFromPendingWindow() }
     .sheet(isPresented: $isAdding) {
-      PresetEditor(preset: nil, unit: settings.units.symbol, source: source, startsFromSource: startsFromSource) { name, target, app, scope in
+      PresetEditor(
+        preset: nil, unit: settings.units.symbol, accent: settings.guideColor.color, source: source, startsFromSource: startsFromSource
+      ) { name, target, app, scope in
         let preset = settings.presets.addCustom(name: name, target: target, app: app, scope: scope)
         shortcuts.syncPresets()
         section = PresetGroup.custom.rawValue
@@ -63,7 +65,8 @@ struct PresetsPane: View {
       }
     }
     .sheet(item: $editing) { preset in
-      PresetEditor(preset: preset, unit: settings.units.symbol, source: source, startsFromSource: false) { name, target, app, scope in
+      PresetEditor(preset: preset, unit: settings.units.symbol, accent: settings.guideColor.color, source: source, startsFromSource: false) {
+        name, target, app, scope in
         var updated = preset
         updated.name = name
         updated.target = target
@@ -378,7 +381,9 @@ struct PresetEditor: View {
   let preset: Preset?
   // The unit of sizes, for example "px".
   let unit: String
-  // The window that the user worked in last. The editor offers its size and its app.
+  // The color of the selected area in the drawing of the window.
+  let accent: Color
+  // The window that the user worked in last. The editor offers its sizes and its app.
   let source: PresetWindowSource?
   let save: (String, PresetTarget, PresetApp?, SizeScope) -> Void
   @Environment(\.dismiss) private var dismiss
@@ -390,19 +395,24 @@ struct PresetEditor: View {
   @State private var scope: SizeScope
 
   init(
-    preset: Preset?, unit: String, source: PresetWindowSource?, startsFromSource: Bool,
+    preset: Preset?, unit: String, accent: Color, source: PresetWindowSource?, startsFromSource: Bool,
     save: @escaping (String, PresetTarget, PresetApp?, SizeScope) -> Void
   ) {
     self.preset = preset
     self.unit = unit
+    self.accent = accent
     self.source = source
     self.save = save
     var kind = Kind.size
     var first = ""
     var second = ""
-    if startsFromSource, let source {
-      first = String(source.width)
-      second = String(source.height)
+    var scope = preset?.scope ?? .window
+    if preset == nil, let source {
+      // A new preset starts with the area that the user picked on the window, or with the whole window.
+      scope = startsFromSource && source.separateContent != nil ? source.scope : .window
+      let size = Self.size(of: source, scope: scope) ?? (source.width, source.height)
+      first = String(size.width)
+      second = String(size.height)
     }
     switch preset?.target {
     case .size(let width, let height):
@@ -416,28 +426,50 @@ struct PresetEditor: View {
     case nil:
       break
     }
+    var app = preset?.app
     #if DEBUG
-      if ProcessInfo.processInfo.environment["APP_DEBUG_EDITOR"] == "ratio" { kind = .ratio }
+      switch ProcessInfo.processInfo.environment["APP_DEBUG_EDITOR"] {
+      case "content": scope = .content
+      case "ratio": kind = .ratio
+      case "app": app = source?.app
+      default: break
+      }
     #endif
     _name = State(initialValue: preset?.name ?? "")
     _kind = State(initialValue: kind)
     _first = State(initialValue: first)
     _second = State(initialValue: second)
-    _app = State(initialValue: preset?.app)
-    var scope = preset?.scope ?? .window
-    #if DEBUG
-      if ProcessInfo.processInfo.environment["APP_DEBUG_EDITOR"] == "content" { scope = .content }
-    #endif
+    _app = State(initialValue: app)
     _scope = State(initialValue: scope)
   }
 
-  // The size of the source window for the selected scope, or nil when the app cannot find the content area.
-  private var sourceSize: (width: Int, height: Int)? {
-    guard let source else { return nil }
+  // The size of an area of the source window, or nil when the app cannot find the content area.
+  private static func size(of source: PresetWindowSource, scope: SizeScope) -> (width: Int, height: Int)? {
     switch scope {
-    case .window: return (source.width, source.height)
-    case .content: return source.content
+    case .window: (source.width, source.height)
+    case .content: source.separateContent
     }
+  }
+
+  private var sourceSize: (width: Int, height: Int)? { source.flatMap { Self.size(of: $0, scope: scope) } }
+
+  // The fields hold a size of the selected area of the source window.
+  private var showsSourceSize: Bool {
+    guard kind == .size, let size = sourceSize else { return false }
+    return first == String(size.width) && second == String(size.height)
+  }
+
+  // The name of the content area: the page in a browser, the content in other apps.
+  private var contentTitle: LocalizedStringKey { source?.isBrowser == true ? "Page" : "Content" }
+
+  // Why the content cannot be selected, or nil when it can.
+  private var missingNote: Text? {
+    guard let source else { return nil }
+    if source.contentFillsWindow {
+      return source.isBrowser ? Text("The page fills the whole window") : Text("The content fills the whole window")
+    }
+    guard source.content == nil, let name = source.app?.name else { return nil }
+    return Text("No content area in \(name)")
   }
 
   // The apps that the picker offers: the app of the preset and the app of the source window.
@@ -460,6 +492,13 @@ struct PresetEditor: View {
     }
   }
 
+  // The name that a preset gets when the user types none, for example "Page 1280 × 720".
+  private var defaultName: String {
+    guard let target else { return "" }
+    guard scope == .content else { return target.label }
+    return source?.isBrowser == true ? String(localized: "Page \(target.label)") : String(localized: "Content \(target.label)")
+  }
+
   private var isComplete: Bool {
     !first.trimmingCharacters(in: .whitespaces).isEmpty && !second.trimmingCharacters(in: .whitespaces).isEmpty
   }
@@ -467,45 +506,30 @@ struct PresetEditor: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       Text(preset == nil ? "New preset" : "Edit preset").font(.headline)
+      AreaDiagram(
+        scope: $scope, windowSize: source.map { "\($0.width) × \($0.height) \(unit)" },
+        contentSize: source?.separateContent.map { "\($0.width) × \($0.height) \(unit)" }, contentTitle: contentTitle,
+        missingNote: missingNote, app: app, accent: accent
+      )
+      .onChange(of: scope) { old, _ in
+        // A size from the source window changes with the area. A typed size stays.
+        guard kind == .size, let source, let oldSize = Self.size(of: source, scope: old),
+          first == String(oldSize.width), second == String(oldSize.height), let newSize = sourceSize
+        else { return }
+        first = String(newSize.width)
+        second = String(newSize.height)
+      }
       Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 12) {
         GridRow {
-          Text("Name").gridColumnAlignment(.trailing)
-          TextField("Name", text: $name, prompt: Text("Blog header"))
-            .labelsHidden()
-        }
-        GridRow {
-          Text("Type")
+          Text("Type").gridColumnAlignment(.trailing)
           Picker("Type", selection: $kind) {
-            Text("Size").tag(Kind.size)
-            Text("Ratio").tag(Kind.ratio)
+            Text("Exact size").tag(Kind.size)
+            Text("Ratio only").tag(Kind.ratio)
           }
           .labelsHidden()
           .pickerStyle(.segmented)
           .fixedSize()
-          .onChange(of: kind) {
-            first = ""
-            second = ""
-          }
-        }
-        GridRow {
-          Text("Size of")
-          Picker("Size of", selection: $scope) {
-            Text("Window").tag(SizeScope.window)
-              .help("The whole window")
-            Text("Content").tag(SizeScope.content)
-              .help("Only the content, for example the page in a browser, without toolbars and tabs")
-          }
-          .labelsHidden()
-          .pickerStyle(.segmented)
-          .fixedSize()
-          .onChange(of: scope) { old, _ in
-            // A size from the source window changes with the scope. A typed size stays.
-            guard let source else { return }
-            let oldSize = old == .window ? (source.width, source.height) : source.content
-            guard let oldSize, first == String(oldSize.0), second == String(oldSize.1), let newSize = sourceSize else { return }
-            first = String(newSize.width)
-            second = String(newSize.height)
-          }
+          .onChange(of: kind) { old, new in convert(from: old, to: new) }
         }
         GridRow {
           // Both labels take space, so that the label column keeps its width when the type changes.
@@ -513,28 +537,28 @@ struct PresetEditor: View {
             Text("Size").opacity(kind == .size ? 1 : 0)
             Text("Ratio").opacity(kind == .ratio ? 1 : 0)
           }
-          HStack(spacing: 6) {
-            numberField("Width", text: $first, prompt: kind == .size ? "1400" : "21")
-            Text(verbatim: kind == .size ? "×" : ":")
-              .foregroundStyle(.secondary)
-              .frame(width: 10)
-            numberField("Height", text: $second, prompt: kind == .size ? "600" : "9")
-            // The unit keeps its space for a ratio too, so that nothing moves.
-            Text(verbatim: unit)
-              .foregroundStyle(.secondary)
-              .opacity(kind == .size ? 1 : 0)
-          }
-        }
-        if let source {
-          GridRow {
-            Color.clear.frame(width: 1, height: 1)
-            sourceButton(source)
+          VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+              numberField("Width", text: $first, prompt: kind == .size ? "1400" : "21")
+              Text(verbatim: kind == .size ? "×" : ":")
+                .foregroundStyle(.secondary)
+                .frame(width: 10)
+              numberField("Height", text: $second, prompt: kind == .size ? "600" : "9")
+              // The unit keeps its space for a ratio too, so that nothing moves.
+              Text(verbatim: unit)
+                .foregroundStyle(.secondary)
+                .opacity(kind == .size ? 1 : 0)
+              resetButton
+            }
+            hint
+              .font(.caption)
+              .lineLimit(1)
           }
         }
         GridRow {
-          Text("Result")
-          result
-            .lineLimit(1)
+          Text("Name")
+          TextField("Name", text: $name, prompt: Text(verbatim: defaultName))
+            .labelsHidden()
         }
         if !apps.isEmpty {
           GridRow {
@@ -550,7 +574,7 @@ struct PresetEditor: View {
         Button(preset == nil ? "Add" : "Save") {
           guard let target else { return }
           let trimmed = name.trimmingCharacters(in: .whitespaces)
-          save(trimmed.isEmpty ? target.label : trimmed, target, app, scope)
+          save(trimmed.isEmpty ? defaultName : trimmed, target, app, scope)
           dismiss()
         }
         .keyboardShortcut(.defaultAction)
@@ -561,38 +585,61 @@ struct PresetEditor: View {
     .frame(width: 400)
   }
 
-  // Fills in the size of the source window, or of its content area.
-  private func sourceButton(_ source: PresetWindowSource) -> some View {
-    let size = sourceSize ?? (source.width, source.height)
-    return Button {
+  /**
+   Keeps the shape when the type changes: a size gives its ratio, for example 1920 × 1080 gives 16:9, and a
+   ratio gives the size of the selected area of the source window.
+   */
+  private func convert(from old: Kind, to new: Kind) {
+    switch (old, new) {
+    case (.size, .ratio):
+      guard let width = Int(first), let height = Int(second), width > 0, height > 0 else {
+        first = ""
+        second = ""
+        return
+      }
+      let parts = AspectRatio.describe(width: width, height: height).split(separator: ":").map(String.init)
+      first = parts.first ?? ""
+      second = parts.last ?? ""
+    case (.ratio, .size):
+      let size = sourceSize
+      first = size.map { String($0.width) } ?? ""
+      second = size.map { String($0.height) } ?? ""
+    default:
+      break
+    }
+  }
+
+  // Puts the size of the selected area back into the fields after the user typed another size.
+  @ViewBuilder
+  private var resetButton: some View {
+    let size = sourceSize
+    Button {
+      guard let size else { return }
       first = String(size.width)
       second = String(size.height)
     } label: {
-      HStack(spacing: 5) {
-        if let icon = source.icon {
-          Image(nsImage: icon).resizable().frame(width: 14, height: 14)
-        }
-        // The numbers are passed as text, so that they show without digit grouping, as all sizes in the app.
-        if scope == .content {
-          Text("Use content size: \(String(size.width)) × \(String(size.height)) \(unit)")
-        } else {
-          Text("Use window size: \(String(size.width)) × \(String(size.height)) \(unit)")
-        }
-      }
+      Image(systemName: "arrow.counterclockwise")
     }
-    .controlSize(.small)
-    .help(sourceHelp(source))
-    // The row keeps its space for a ratio too, so that nothing moves.
-    .opacity(kind == .size && sourceSize != nil ? 1 : 0)
-    .disabled(kind != .size || sourceSize == nil)
+    .buttonStyle(.borderless)
+    .help(size.map { Text("Use the size of the selected area: \(String($0.width)) × \(String($0.height)) \(unit)") } ?? Text(verbatim: ""))
+    .opacity(kind == .size && size != nil && !showsSourceSize ? 1 : 0)
+    .disabled(kind != .size || size == nil || showsSourceSize)
   }
 
-  private func sourceHelp(_ source: PresetWindowSource) -> Text {
-    switch (scope, source.app) {
-    case (.content, let app?): Text("Use the content size of the \(app.name) window")
-    case (.content, nil): Text("Use the content size of the front window")
-    case (.window, let app?): Text("Use the size of the \(app.name) window")
-    case (.window, nil): Text("Use the size of the front window")
+  // A line under the fields: the ratio of a size, the meaning of a ratio, or what is wrong.
+  @ViewBuilder
+  private var hint: some View {
+    if let target {
+      switch target {
+      case .size: Text("Ratio \(target.ratioLabel)").foregroundStyle(.secondary)
+      case .ratio: Text("Any size with this ratio that fits on the screen").foregroundStyle(.secondary)
+      }
+    } else if isComplete {
+      Text(kind == .size ? "Use whole numbers from 50 to 20000." : "Use a ratio between 1:10 and 10:1.")
+        .foregroundStyle(.red)
+    } else {
+      Text(kind == .size ? "Type the width and the height." : "Type the two numbers of the ratio.")
+        .foregroundStyle(.secondary)
     }
   }
 
@@ -603,21 +650,144 @@ struct PresetEditor: View {
       .monospacedDigit()
       .frame(width: 64)
   }
+}
 
-  @ViewBuilder
-  private var result: some View {
-    if let target {
-      HStack(spacing: 6) {
-        RatioGlyph(ratio: target.ratioValue, scope: scope)
-        Text(target.isRatio ? "Ratio \(target.label)" : "\(target.label) · \(target.ratioLabel)")
+/**
+ A small window with its toolbar and its content area, each with its size. A click on the toolbar selects the
+ whole window, a click on the content selects the content. Without a content area, the content cannot be selected.
+ */
+private struct AreaDiagram: View {
+  @Binding var scope: SizeScope
+  // The sizes as text, or nil when no window is known.
+  let windowSize: String?
+  let contentSize: String?
+  let contentTitle: LocalizedStringKey
+  // Why the content cannot be selected: no content area, or one with the size of the window.
+  let missingNote: Text?
+  // The app that the preset is for. Its icon and its name show in the toolbar of the drawing.
+  let app: PresetApp?
+  let accent: Color
+  @State private var hovered: SizeScope?
+
+  private var canSelectContent: Bool { missingNote == nil }
+
+  var body: some View {
+    let windowSelected = scope == .window
+    let contentSelected = scope == .content
+    VStack(spacing: 0) {
+      Button { scope = .window } label: {
+        HStack(spacing: 4) {
+          ForEach(0..<3, id: \.self) { _ in
+            Circle().fill(Color.primary.opacity(0.22)).frame(width: 7, height: 7)
+          }
+          if let app {
+            appTitle(app)
+              .padding(.leading, 8)
+            Spacer(minLength: 8)
+            AreaTitle(symbol: "macwindow", title: "Window", size: windowSize, isSelected: windowSelected, accent: accent)
+          } else {
+            Spacer(minLength: 8)
+            AreaTitle(symbol: "macwindow", title: "Window", size: windowSize, isSelected: windowSelected, accent: accent)
+            Spacer(minLength: 8)
+            // The same width as the dots, so that the title is in the middle.
+            Color.clear.frame(width: 29, height: 1)
+          }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 32)
+        .contentShape(Rectangle())
       }
-    } else if isComplete {
-      Text(kind == .size ? "Use whole numbers from 50 to 20000." : "Use a ratio between 1:10 and 10:1.")
-        .foregroundStyle(.red)
-    } else {
-      Text(kind == .size ? "Type the width and the height." : "Type the two numbers of the ratio.")
-        .foregroundStyle(.secondary)
+      .buttonStyle(.plain)
+      .onHover { hover(.window, $0) }
+      .help("The whole window, with its toolbars and tabs")
+      .accessibilityAddTraits(windowSelected ? .isSelected : [])
+
+      Button { scope = .content } label: {
+        ZStack {
+          RoundedRectangle(cornerRadius: 5, style: .continuous)
+            .fill(contentSelected ? accent.opacity(0.28) : Color.primary.opacity(hovered == .content ? 0.1 : 0.05))
+          RoundedRectangle(cornerRadius: 5, style: .continuous)
+            .strokeBorder(contentSelected ? accent : Color.primary.opacity(0.12), lineWidth: contentSelected ? 2 : 1)
+          if let missingNote {
+            missingNote
+              .font(.system(size: 11.5))
+              .foregroundStyle(.secondary)
+          } else {
+            AreaTitle(symbol: "rectangle.inset.filled", title: contentTitle, size: contentSize, isSelected: contentSelected, accent: accent)
+          }
+        }
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .disabled(!canSelectContent)
+      .onHover { hover(.content, $0) }
+      .help(canSelectContent ? Text("Only the content, without toolbars and tabs") : Text(verbatim: ""))
+      .accessibilityAddTraits(contentSelected ? .isSelected : [])
+      .padding([.horizontal, .bottom], 6)
     }
+    .frame(height: 120)
+    .background(
+      RoundedRectangle(cornerRadius: 10, style: .continuous)
+        .fill(windowSelected ? accent.opacity(0.16) : Color.primary.opacity(hovered == .window ? 0.09 : 0.05))
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: 10, style: .continuous)
+        .strokeBorder(windowSelected ? accent : Color.primary.opacity(0.18), lineWidth: windowSelected ? 2 : 1)
+    )
+    .animation(.easeOut(duration: 0.12), value: scope)
+    .animation(.easeOut(duration: 0.12), value: hovered)
+    .animation(.easeOut(duration: 0.12), value: app?.bundleID)
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Size of")
+  }
+
+  private func appTitle(_ app: PresetApp) -> some View {
+    HStack(spacing: 5) {
+      if let icon = app.icon {
+        Image(nsImage: icon).resizable().frame(width: 15, height: 15)
+      }
+      Text(verbatim: app.name)
+        .font(.system(size: 12))
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .truncationMode(.tail)
+    }
+    .layoutPriority(-1)
+    .transition(.opacity)
+  }
+
+  private func hover(_ area: SizeScope, _ inside: Bool) {
+    if inside {
+      hovered = area
+    } else if hovered == area {
+      hovered = nil
+    }
+  }
+}
+
+// The name and the size of an area in the drawing of the window, for example "Page 1480 × 1273 px".
+private struct AreaTitle: View {
+  let symbol: String
+  let title: LocalizedStringKey
+  let size: String?
+  let isSelected: Bool
+  let accent: Color
+
+  var body: some View {
+    HStack(spacing: 5) {
+      Image(systemName: symbol)
+        .font(.system(size: 10.5, weight: .semibold))
+      Text(title)
+        .font(.system(size: 12, weight: .semibold))
+      if let size {
+        Text(verbatim: size)
+          .font(.system(size: 12, weight: .medium, design: .monospaced))
+      }
+    }
+    .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+    .lineLimit(1)
+    // The size always shows in full. A long app name next to it gets shorter.
+    .fixedSize()
   }
 }
 

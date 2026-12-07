@@ -30,38 +30,29 @@ struct AXNode: ContentNode {
   }
 }
 
-/**
- The content area of a window: the part that a content preset sizes, for example the page of a browser.
- It comes from the Accessibility tree, or from insets that the user saved with the guide.
- */
+// The content area of a window: the part that a content preset sizes, for example the page of a browser.
 struct ContentArea {
-  enum Source {
-    // An element of the window. Its frame is read again after each change of the window.
-    case element(AXUIElement)
-    // Insets that the user saved for the app.
-    case saved
-  }
-
   let insets: ContentInsets
-  let source: Source
+  // The element of the content in the Accessibility tree. Its frame is read again after each change of the window.
+  let element: AXUIElement
 
   // The content frame of the window after a change.
   func measure(window: CGRect) -> CGRect {
-    if case .element(let element) = source, let frame = AXWindow.frame(of: element), frame.width > 0, frame.height > 0 {
+    if let frame = AXWindow.frame(of: element), frame.width > 0, frame.height > 0 {
       return frame
     }
     return insets.contentFrame(forWindow: window)
   }
 
-  /**
-   Finds the content area of a window. Insets that the user saved for the app come first. Then a web area,
-   then, in a browser, the largest area below the toolbars.
-   */
-  static func find(in window: AXWindow, frame: CGRect, app: NSRunningApplication, saved: ContentInsets?) -> ContentArea? {
-    if let saved { return ContentArea(insets: saved, source: .saved) }
+  // Finds the content area of a window: a web area, then, in a browser, the largest area below the toolbars.
+  static func find(in window: AXWindow, frame: CGRect, app: NSRunningApplication) -> ContentArea? {
+    search(in: window, frame: frame, browser: isBrowser(app))
+  }
+
+  private static func search(in window: AXWindow, frame: CGRect, browser: Bool) -> ContentArea? {
     let root = AXNode(window.element, timeout: window.timeout)
     if let node = ContentAreaFinder.webArea(in: root), let area = area(node, in: frame) { return area }
-    guard isBrowser(app) else { return nil }
+    guard browser else { return nil }
     if let node = ContentAreaFinder.largestArea(in: root), let area = area(node, in: frame) { return area }
     return nil
   }
@@ -71,9 +62,14 @@ struct ContentArea {
    show it. Firefox builds the tree of its page only for assistive apps.
    */
   @MainActor
-  static func findWithPageTree(in window: AXWindow, frame: CGRect, app: NSRunningApplication, saved: ContentInsets?) async -> ContentArea? {
-    if let area = find(in: window, frame: frame, app: app, saved: saved) { return area }
-    guard isBrowser(app) else { return nil }
+  static func findWithPageTree(in window: AXWindow, frame: CGRect, app: NSRunningApplication) async -> ContentArea? {
+    guard isBrowser(app) else { return find(in: window, frame: frame, app: app) }
+    if let area = search(in: window, frame: frame, browser: true) { return area }
+    return await pageTreeSearch(in: window, frame: frame, app: app)
+  }
+
+  @MainActor
+  private static func pageTreeSearch(in window: AXWindow, frame: CGRect, app: NSRunningApplication) async -> ContentArea? {
     let appElement = AXUIElementCreateApplication(app.processIdentifier)
     AXUIElementSetMessagingTimeout(appElement, window.timeout)
     let attribute = "AXEnhancedUserInterface" as CFString
@@ -98,7 +94,7 @@ struct ContentArea {
     guard let frame = node.frame else { return nil }
     let insets = ContentInsets(window: window, content: frame)
     guard insets.isValid else { return nil }
-    return ContentArea(insets: insets, source: .element(node.element))
+    return ContentArea(insets: insets, element: node.element)
   }
 
   // True for apps that open web pages, which are the apps with a known layout of the content area.

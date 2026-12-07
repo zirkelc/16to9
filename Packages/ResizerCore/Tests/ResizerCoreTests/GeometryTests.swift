@@ -193,6 +193,35 @@ struct GuideGeometryTests {
     // Assert
     #expect(frame == CGRect(x: 467, y: 200, width: 1067, height: 600))
   }
+
+  @Test("sizes the content of a content guide and centers the whole window around it")
+  func guideFrameForContentSize() {
+    // Arrange
+    let visible = CGRect(x: 0, y: 25, width: 1512, height: 920)
+    let insets = ContentInsets(top: 80, left: 0, bottom: 0, right: 0)
+
+    // Act
+    let frame = GuideGeometry.frame(
+      for: .size(width: 1920, height: 1080), window: nil, visible: visible, unitsPerPoint: 2, content: insets)
+
+    // Assert
+    #expect(frame == CGRect(x: 276, y: 255, width: 960, height: 540))
+  }
+
+  @Test("sizes a ratio content guide from the content of the window")
+  func guideFrameForContentRatio() {
+    // Arrange
+    let visible = CGRect(x: 0, y: 0, width: 2000, height: 1000)
+    let window = CGRect(x: 0, y: 0, width: 800, height: 600)
+    let insets = ContentInsets(top: 100, left: 0, bottom: 0, right: 0)
+
+    // Act
+    let frame = GuideGeometry.frame(
+      for: .ratio(AspectRatio(16, 9)), window: window, visible: visible, unitsPerPoint: 1, content: insets)
+
+    // Assert
+    #expect(frame == CGRect(x: 600, y: 325, width: 800, height: 450))
+  }
 }
 
 @Suite("GuideKeyCommand")

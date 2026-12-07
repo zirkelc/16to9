@@ -80,6 +80,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           FileHandle.standardError.write("guide \(model.guide.frame) window \(String(describing: frame)) match \(String(describing: model.guide.match))\n".data(using: .utf8)!)
         }
       case "onboarding": onboardingWindow.show(.welcome)
+      case let command where command.hasPrefix("pick:"):
+        // Shows the area picker on the window of an app, by its bundle ID, without activating the app.
+        let bundleID = String(command.dropFirst(5))
+        Task {
+          try? await Task.sleep(for: .seconds(1))
+          guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first,
+            let window = WindowSnapshot.capture(app: app)
+          else { return }
+          model.areaPicker.pinnedHover = ProcessInfo.processInfo.environment["APP_DEBUG_HOVER"].flatMap(SizeScope.init(rawValue:))
+          model.savePreset(from: window)
+        }
+      case let command where command.hasPrefix("content-check:"):
+        // Logs the menu state and the guide frames of a content preset for the window of an app, without UI.
+        let bundleID = String(command.dropFirst(14))
+        Task {
+          if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first {
+            let result = await model.debugContentCheck(app: app)
+            FileHandle.standardError.write("\(bundleID): \(result)\n".data(using: .utf8)!)
+          }
+          NSApp.terminate(nil)
+        }
+      case let command where command.hasPrefix("shot:"):
+        // "shot:<preview|guide>:<window|content>:<bundle ID>" shows the preview or the guide over the window of an app.
+        let parts = command.split(separator: ":").map(String.init)
+        guard parts.count == 4, let scope = SizeScope(rawValue: parts[2]) else { return }
+        Task {
+          try? await Task.sleep(for: .seconds(1))
+          guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: parts[3]).first else { return }
+          let result = await model.debugShow(parts[1], scope: scope, app: app)
+          FileHandle.standardError.write("\(result)\n".data(using: .utf8)!)
+        }
+      case let command where command.hasPrefix("editor-shot:"):
+        // Renders the preset editor off the screen into PNG files in a folder, for screenshots without a window.
+        renderEditorShots(to: URL(fileURLWithPath: String(command.dropFirst(12))))
+        NSApp.terminate(nil)
       case "save-preset":
         model.refreshFrontWindow()
         model.savePresetFromFrontWindow()
@@ -129,6 +164,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let name = screen.hasPrefix("settings-") ? String(screen.dropFirst(9)) : screen
         if let tab = SettingsTab.allCases.first(where: { "\($0)" == name }) { settingsWindow.show(tab) }
       }
+    }
+
+    private func renderEditorShots(to folder: URL) {
+      let chrome = PresetApp(bundleID: "com.google.Chrome", name: "Google Chrome")
+      let textEdit = PresetApp(bundleID: "com.apple.TextEdit", name: "TextEdit")
+      let terminal = PresetApp(bundleID: "com.apple.Terminal", name: "Terminal")
+      let browser = PresetWindowSource(
+        app: chrome, icon: chrome.icon, width: 1480, height: 1386, content: (1480, 1273), scope: .content, isBrowser: true)
+      let shots: [(String, PresetWindowSource?, Bool)] = [
+        ("editor-page", browser, true),
+        ("editor-window", { var source = browser; source.scope = .window; return source }(), true),
+        ("editor-textedit", PresetWindowSource(app: textEdit, icon: textEdit.icon, width: 800, height: 674, content: nil), true),
+        ("editor-settings", nil, false),
+        // A content area with the size of the window, as in apps without a toolbar.
+        ("editor-fills", PresetWindowSource(app: terminal, icon: terminal.icon, width: 3440, height: 1410, content: (3440, 1410)), true),
+      ]
+      // The menu glyphs of window and content presets, for three ratios.
+      let glyphs = HStack(spacing: 22) {
+        ForEach([16.0 / 9, 1, 9.0 / 16], id: \.self) { ratio in
+          VStack(spacing: 8) {
+            RatioGlyph(ratio: ratio, scope: .window)
+            RatioGlyph(ratio: ratio, scope: .content)
+          }
+        }
+      }
+      .padding(14)
+      .foregroundStyle(.white)
+      .background(Color(nsColor: .windowBackgroundColor))
+      write(NSHostingView(rootView: glyphs), scale: 6, to: folder.appendingPathComponent("glyphs.png"))
+      for (name, source, startsFromSource) in shots {
+        let editor = PresetEditor(
+          preset: nil, unit: "px", accent: model.settings.guideColor.color, source: source, startsFromSource: startsFromSource
+        ) { _, _, _, _ in }
+        // Two pixels per point, as on a Retina screen.
+        write(NSHostingView(rootView: editor.background(Color(nsColor: .windowBackgroundColor))), scale: 2,
+          to: folder.appendingPathComponent("\(name).png"))
+      }
+    }
+
+    // Renders a view in dark mode into a PNG file, with a number of pixels per point.
+    private func write(_ view: NSView, scale: CGFloat, to url: URL) {
+      view.appearance = NSAppearance(named: .darkAqua)
+      view.frame = CGRect(origin: .zero, size: view.fittingSize)
+      let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
+      window.appearance = NSAppearance(named: .darkAqua)
+      window.contentView = view
+      view.layoutSubtreeIfNeeded()
+      guard
+        let rep = NSBitmapImageRep(
+          bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * scale), pixelsHigh: Int(view.bounds.height * scale),
+          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
+          bitsPerPixel: 0)
+      else { return }
+      rep.size = view.bounds.size
+      view.cacheDisplay(in: view.bounds, to: rep)
+      try? rep.representation(using: .png, properties: [:])?.write(to: url)
     }
   #endif
 

@@ -2,7 +2,10 @@ import KeyboardShortcuts
 import ResizerCore
 import SwiftUI
 
-// A small rectangle with the ratio of a preset. A preset for the content of a window has a filled rectangle.
+/**
+ A small rectangle with the ratio of a preset. A preset for the content of a window has a toolbar band at the top
+ and a filled content area below it, as in the drawings of the content on the screen.
+ */
 struct RatioGlyph: View {
   let ratio: Double
   var box = CGSize(width: 18, height: 13)
@@ -13,9 +16,23 @@ struct RatioGlyph: View {
     let size = fittedSize
     RoundedRectangle(cornerRadius: 2, style: .continuous)
       .strokeBorder(lineWidth: lineWidth)
-      .background(
-        RoundedRectangle(cornerRadius: 2, style: .continuous).fill(.primary.opacity(scope == .content ? 0.45 : 0))
-      )
+      .overlay(alignment: .bottom) {
+        if scope == .content {
+          // The content below the toolbar band. The band is a quarter of the height, at least 3 points.
+          Rectangle()
+            .fill(.primary.opacity(0.55))
+            .frame(height: max(size.height - max(size.height * 0.25, 3) - lineWidth, 1))
+            .padding(.horizontal, lineWidth)
+            .padding(.bottom, lineWidth)
+        }
+      }
+      .overlay(alignment: .top) {
+        if scope == .content {
+          Rectangle()
+            .frame(height: lineWidth)
+            .padding(.top, max(size.height * 0.25, 3))
+        }
+      }
       .frame(width: size.width, height: size.height)
       .frame(width: box.width, height: box.height)
       .accessibilityHidden(true)

@@ -117,9 +117,25 @@ public enum GuideGeometry {
   /**
    The guide frame for a target on a screen. A size uses its exact value. A ratio uses the given
    window size and fit mode when there is a window, else 60 percent of the visible area. The frame is centered.
+
+   With the insets of a content area, the frame is the content: a ratio uses the content of the window, and the
+   whole window around the frame is centered, so that the window fits on the screen when it matches the frame.
    */
   public static func frame(
-    for target: PresetTarget, window: CGRect?, visible: CGRect, unitsPerPoint: Double, mode: FitMode = .smallestChange
+    for target: PresetTarget, window: CGRect?, visible: CGRect, unitsPerPoint: Double, mode: FitMode = .smallestChange,
+    content insets: ContentInsets? = nil
+  ) -> CGRect {
+    guard let insets else { return frame(for: target, window: window, visible: visible, unitsPerPoint: unitsPerPoint, mode: mode) }
+    let content = frame(
+      for: target, window: window.map(insets.contentFrame(forWindow:)), visible: insets.contentFrame(forWindow: visible),
+      unitsPerPoint: unitsPerPoint, mode: mode)
+    let whole = insets.windowFrame(forContent: content)
+    let origin = centeredOrigin(size: whole.size, in: visible)
+    return CGRect(origin: CGPoint(x: origin.x + insets.left, y: origin.y + insets.top), size: content.size)
+  }
+
+  private static func frame(
+    for target: PresetTarget, window: CGRect?, visible: CGRect, unitsPerPoint: Double, mode: FitMode
   ) -> CGRect {
     let size: CGSize
     switch target {

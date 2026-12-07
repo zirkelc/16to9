@@ -44,12 +44,17 @@ struct GuideHUDView: View {
     let size = guide.sizeInUnits
     let unit = guide.settings.units.symbol
     HStack(spacing: 12) {
-      VStack(alignment: .leading, spacing: 1) {
-        Text(verbatim: "\(size.width) × \(size.height) \(unit)")
-          .font(.system(size: 12, weight: .semibold, design: .monospaced))
-        Text(guide.target?.ratioLabel ?? "")
-          .font(.system(size: 10.5))
+      HStack(spacing: 7) {
+        Image(systemName: guide.area.symbol)
+          .font(.system(size: 13, weight: .semibold))
           .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 1) {
+          Text(verbatim: "\(size.width) × \(size.height) \(unit)")
+            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+          Text(verbatim: [guide.area.title, guide.target?.ratioLabel].compactMap { $0 }.joined(separator: " · "))
+            .font(.system(size: 10.5))
+            .foregroundStyle(.secondary)
+        }
       }
       .fixedSize()
 
@@ -69,17 +74,6 @@ struct GuideHUDView: View {
         .buttonStyle(AccentButtonStyle())
         .disabled(!guide.permission.isGranted)
         .hudHover(String(localized: "Move and resize the front window to the frame"), highlight: false)
-
-      Button {
-        guide.onSaveContentArea()
-      } label: {
-        Image(systemName: "rectangle.inset.filled")
-          .frame(width: 24, height: 22)
-      }
-      .buttonStyle(HUDIconButtonStyle())
-      .disabled(!guide.permission.isGranted || !guide.canSaveContentArea)
-      .hudHover(contentAreaTip)
-      .accessibilityLabel("Save the frame as the content area")
 
       Button {
         guide.center()
@@ -124,7 +118,10 @@ struct GuideHUDView: View {
         Circle()
           .fill(match.isExact ? GuideOverlayView.matchColor : guide.settings.guideColor.offColor)
           .frame(width: 7, height: 7)
-        Text(Self.describe(match, appName: guide.windowAppName, unit: guide.settings.units.symbol))
+        // A content guide measures the content, so the status names the content, not the app.
+        Text(
+          Self.describe(
+            match, name: guide.contentInsets == nil ? guide.windowAppName : guide.area.title, unit: guide.settings.units.symbol))
           .font(.system(size: 11.5))
           .lineLimit(2)
           .fixedSize(horizontal: false, vertical: true)
@@ -178,8 +175,8 @@ struct GuideHUDView: View {
   }
 
   // The numbers are passed as text, so that they show without digit grouping, as all sizes in the app.
-  static func describe(_ match: GuideMatch, appName: String?, unit: String) -> String {
-    let name = appName ?? String(localized: "Window")
+  static func describe(_ match: GuideMatch, name: String?, unit: String) -> String {
+    let name = name ?? String(localized: "Window")
     if match.isExact { return String(localized: "\(name) matches") }
     var parts: [String] = []
     if match.width > 0 { parts.append(String(localized: "\(String(match.width)) \(unit) too wide")) }
@@ -277,14 +274,5 @@ private struct HUDHover: ViewModifier {
       guard !Task.isCancelled else { return }
       withAnimation(.easeOut(duration: 0.12)) { showsTip = true }
     }
-  }
-}
-
-extension GuideHUDView {
-  fileprivate var contentAreaTip: String {
-    let name = guide.windowAppName ?? String(localized: "the app")
-    return guide.canSaveContentArea
-      ? String(localized: "Save the frame as the content area of \(name)")
-      : String(localized: "Fit the content area of a window into the frame to save it")
   }
 }

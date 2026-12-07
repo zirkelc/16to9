@@ -16,6 +16,8 @@ struct GuideOverlayView: View {
     let settings = guide.settings
     let screen = guide.screen
     let frame = guide.frame
+    // For a content guide, the whole window around the frame, with its toolbars.
+    let band = guide.contentInsets.map { _ in guide.snapFrame }
     let match = guide.match
     let color = settings.guideColor.color
     let dim = settings.dimOutsideGuide
@@ -34,6 +36,9 @@ struct GuideOverlayView: View {
         context.fill(path, with: .color(.black.opacity(0.32)), style: FillStyle(eoFill: true))
       }
 
+      if let band = band?.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY) {
+        drawBand(context, window: band, content: local)
+      }
       drawGuideLines(context, local: local, size: size, color: color)
       if centerLines { drawCenterLines(context, local: local, color: color) }
       drawEdges(context, local: local, match: match, color: color)
@@ -44,6 +49,16 @@ struct GuideOverlayView: View {
         frame: local, unitsPerPoint: upp, color: color)
     }
     .ignoresSafeArea()
+  }
+
+  // The toolbars around the content frame: a light white band with a dashed white edge and a dark halo.
+  private func drawBand(_ context: GraphicsContext, window: CGRect, content: CGRect) {
+    var ring = Path(roundedRect: window, cornerRadius: 6)
+    ring.addRect(content)
+    context.fill(ring, with: .color(.white.opacity(0.22)), style: FillStyle(eoFill: true))
+    let edge = Path(roundedRect: window, cornerRadius: 6)
+    context.stroke(edge, with: .color(.black.opacity(0.35)), lineWidth: 3)
+    context.stroke(edge, with: .color(.white), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
   }
 
   private func drawGuideLines(_ context: GraphicsContext, local: CGRect, size: CGSize, color: Color) {

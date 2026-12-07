@@ -59,6 +59,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
      */
     if Date().timeIntervalSince(closeTime) < 0.3 { return }
     guard let button = item.button else { return }
+    model.areaPicker.hide()
     model.refreshFrontWindow()
     /**
      A new view for each opening starts with an empty search field that has the keyboard focus. A view that

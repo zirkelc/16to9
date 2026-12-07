@@ -45,57 +45,9 @@ struct GuidePane: View {
           .font(.caption)
           .foregroundStyle(.secondary)
       }
-
-      ContentAreasSection(settings: settings)
     }
     .formStyle(.grouped)
     .scrollContentBackground(.hidden)
-  }
-}
-
-/**
- The content areas that the user saved with the guide, for apps in which 16to9 cannot find the content. A saved
- area comes before the area that 16to9 finds, so the user can delete it here.
- */
-private struct ContentAreasSection: View {
-  let settings: AppSettings
-
-  var body: some View {
-    Section {
-      if settings.contentAreas.isEmpty {
-        Text("None")
-          .foregroundStyle(.secondary)
-      }
-      ForEach(settings.contentAreas, id: \.app.bundleID) { area in
-        LabeledContent {
-          Button("Delete") { settings.contentAreas.removeAll { $0.app.bundleID == area.app.bundleID } }
-            .controlSize(.small)
-        } label: {
-          HStack(spacing: 8) {
-            AppIconView(bundleID: area.app.bundleID)
-            Text(verbatim: area.app.name)
-          }
-        }
-      }
-    } header: {
-      Text("Saved content areas")
-    } footer: {
-      Text("Content presets size the page of a browser without its toolbars. For other apps, show the guide, fit the area into the frame, and click the content button next to Snap.")
-        .font(.caption)
-        .foregroundStyle(.secondary)
-    }
-  }
-}
-
-// The icon of an installed app, or a generic icon.
-private struct AppIconView: View {
-  let bundleID: String
-
-  var body: some View {
-    let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
-    Image(nsImage: url.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSImage(named: NSImage.applicationIconName) ?? NSImage())
-      .resizable()
-      .frame(width: 18, height: 18)
   }
 }
 

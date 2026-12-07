@@ -29,10 +29,37 @@ struct PresetWindowSource: Equatable {
   let height: Int
   // The size of the content area, when the app can find it.
   var content: (width: Int, height: Int)?
+  // The area that the user picked on the window: its size is the size of the new preset.
+  var scope: SizeScope = .window
+  // True for apps that show web pages, whose content area is the page.
+  var isBrowser = false
+
+  // The content area has the size of the whole window, as in apps without toolbars.
+  var contentFillsWindow: Bool { content?.width == width && content?.height == height }
+
+  // The size of the content area, when it is smaller than the window.
+  var separateContent: (width: Int, height: Int)? { contentFillsWindow ? nil : content }
 
   static func == (lhs: PresetWindowSource, rhs: PresetWindowSource) -> Bool {
     lhs.app == rhs.app && lhs.icon == rhs.icon && lhs.width == rhs.width && lhs.height == rhs.height
-      && lhs.content?.width == rhs.content?.width && lhs.content?.height == rhs.content?.height
+      && lhs.content?.width == rhs.content?.width && lhs.content?.height == rhs.content?.height && lhs.scope == rhs.scope
+  }
+}
+
+// The name and the symbol of the part of a window that gets the size: the window, the page of a browser, or the content.
+struct AreaName {
+  let title: String
+  let symbol: String
+
+  init(scope: SizeScope, app: NSRunningApplication?) {
+    switch scope {
+    case .window:
+      title = String(localized: "Window")
+      symbol = "macwindow"
+    case .content:
+      title = app.map(ContentArea.isBrowser) == true ? String(localized: "Page") : String(localized: "Content")
+      symbol = "rectangle.inset.filled"
+    }
   }
 }
 
@@ -58,6 +85,7 @@ final class AppModel {
   @ObservationIgnored let toast = ToastController()
   @ObservationIgnored let guide: GuideController
   @ObservationIgnored let sizePreview = SizePreviewController()
+  @ObservationIgnored let areaPicker = AreaPickerController()
 
   private(set) var frontWindow: WindowSnapshot? {
     didSet { frontContentCache = nil }
@@ -83,7 +111,6 @@ final class AppModel {
     permissionCard = PermissionCardController(permission: permission)
     guide = GuideController(settings: settings, tracker: tracker, permission: permission)
     guide.onSnap = { [weak self] in self?.snapToGuide() }
-    guide.onSaveContentArea = { [weak self] in self?.saveContentAreaFromGuide() }
     guide.onRequestPermission = { [weak self] in self?.openOnboarding() }
     toast.onUndo = { [weak self] in self?.undo() }
   }
@@ -119,7 +146,7 @@ final class AppModel {
     if let cached = frontContentCache { return cached }
     guard let window = frontWindow else { return nil }
     let area = ContentArea.find(
-      in: window.window, frame: window.frame, app: window.app, saved: settings.savedContentInsets(for: window.app.bundleIdentifier))
+      in: window.window, frame: window.frame, app: window.app)
     frontContentCache = .some(area)
     return area
   }
@@ -144,6 +171,11 @@ final class AppModel {
       return EntryPreview(text: target.label, isEnabled: true)
     }
     let upp = unitsPerPoint(for: window)
+    // A browser can still find its page after a click, because it then builds the page tree. Other apps cannot.
+    if entry.scope == .content, frontContent == nil, !ContentArea.isBrowser(window.app) {
+      let note = String(localized: "No content area in \(window.appName)") + "\n" + String(localized: "Content presets work in browsers")
+      return EntryPreview(text: target.label, isEnabled: false, note: note)
+    }
     let context = fitContext(for: entry.scope, window: window)
     switch target {
     case .ratio:
@@ -196,15 +228,19 @@ final class AppModel {
   // The front window as the source of a new preset, or nil when the app cannot read the window.
   func presetSource(from window: WindowSnapshot?) -> PresetWindowSource? {
     guard let window else { return nil }
+    let content = ContentArea.find(
+      in: window.window, frame: window.frame, app: window.app).map { $0.measure(window: window.frame) }
+    return presetSource(from: window, content: content)
+  }
+
+  private func presetSource(from window: WindowSnapshot, content: CGRect?) -> PresetWindowSource {
     let upp = unitsPerPoint(for: window)
     let app = window.app.bundleIdentifier.map { PresetApp(bundleID: $0, name: window.appName) }
-    let content = ContentArea.find(
-      in: window.window, frame: window.frame, app: window.app, saved: settings.savedContentInsets(for: window.app.bundleIdentifier)
-    ).map { $0.measure(window: window.frame) }
     return PresetWindowSource(
       app: app, icon: window.app.icon,
       width: Int((window.frame.width * upp).rounded()), height: Int((window.frame.height * upp).rounded()),
-      content: content.map { (Int(($0.width * upp).rounded()), Int(($0.height * upp).rounded())) })
+      content: content.map { (Int(($0.width * upp).rounded()), Int(($0.height * upp).rounded())) },
+      isBrowser: ContentArea.isBrowser(window.app))
   }
 
   // Reads the window of the app that the user worked in last, for a new preset.
@@ -214,12 +250,38 @@ final class AppModel {
     return presetSource(from: WindowSnapshot.capture(app: app))
   }
 
-  // Opens a new preset in the Presets pane with the size of the front window.
+  /**
+   Shows the whole window and its content area over the front window. The area that the user clicks gives the
+   size and the scope of a new preset in the Presets pane.
+   */
   func savePresetFromFrontWindow() {
     hidePreview()
     closePopover()
-    pendingPresetSource = presetSource(from: frontWindow)
-    openSettings(.presets)
+    guard let window = frontWindow else { return }
+    savePreset(from: window)
+  }
+
+  func savePreset(from window: WindowSnapshot) {
+    Task { @MainActor in
+      let area = await ContentArea.findWithPageTree(
+        in: window.window, frame: window.frame, app: window.app)
+      let content = area.map { $0.measure(window: window.frame) }
+      var source = presetSource(from: window, content: content)
+      // A content area with the size of the window gives the same size, so the overlay shows only the window.
+      let separate = source.contentFillsWindow ? nil : content
+      let areas = AreaPickerController.Areas(
+        window: window.frame, content: separate, screen: window.screen.frame,
+        windowLabel: describe(window.frame.size, on: window), contentLabel: separate.map { describe($0.size, on: window) },
+        appName: window.appName, contentFillsWindow: source.contentFillsWindow)
+      areaPicker.show(
+        areas, on: window.screen, color: settings.guideColor.color, hiddenFromCapture: settings.hideGuideInScreenshots
+      ) { [weak self] scope in
+        guard let self else { return }
+        source.scope = scope
+        pendingPresetSource = source
+        openSettings(.presets)
+      }
+    }
   }
 
   // Runs the shortcut of a preset. A preset for another app does not change the front window.
@@ -251,6 +313,7 @@ final class AppModel {
     }
     let upp = unitsPerPoint(for: window)
     let visible = window.screen.visibleFrame
+    let insets = entry.scope == .content ? frontContent?.insets : nil
     let frame: CGRect?
     switch settings.action {
     case .resize:
@@ -259,19 +322,54 @@ final class AppModel {
       frame = window.isResizable ? FitCalculator.frame(for: entry.target, in: context) : nil
     case .guide:
       frame = GuideGeometry.frame(
-        for: entry.target, window: window.frame, visible: visible, unitsPerPoint: upp, mode: settings.fitMode)
+        for: entry.target, window: window.frame, visible: visible, unitsPerPoint: upp, mode: settings.fitMode,
+        content: insets)
     }
     guard let frame else {
       hidePreview()
       return
     }
+    let area = AreaName(scope: insets == nil ? .window : .content, app: window.app)
     sizePreview.show(
-      frame: frame, window: window.frame, screen: window.screen, unitsPerPoint: upp, label: describe(frame.size, on: window),
-      color: settings.guideColor.color, showsRulers: settings.action == .guide,
-      hiddenFromCapture: settings.hideGuideInScreenshots)
+      frame: frame, band: insets?.windowFrame(forContent: frame), window: window.frame, screen: window.screen, unitsPerPoint: upp,
+      title: area.title, symbol: area.symbol, label: describe(frame.size, on: window), color: settings.guideColor.color,
+      showsRulers: settings.action == .guide, hiddenFromCapture: settings.hideGuideInScreenshots)
   }
 
   func hidePreview() { sizePreview.hide() }
+
+  #if DEBUG
+    // Shows the size preview or the guide of a 1280 × 720 preset over the window of an app, for screenshots.
+    func debugShow(_ kind: String, scope: SizeScope, app: NSRunningApplication) async -> String {
+      guard let window = WindowSnapshot.capture(app: app) else { return "no window" }
+      frontWindow = window
+      let preset = Preset(id: "debug", name: "YouTube", group: .custom, target: .size(width: 1280, height: 720), scope: scope)
+      if kind == "preview" {
+        showPreview(for: MenuEntry(id: "debug", name: preset.name, target: preset.target, preset: preset))
+        return "window \(window.frame)"
+      }
+      let content = scope == .content ? await ContentArea.findWithPageTree(in: window.window, frame: window.frame, app: app)?.insets : nil
+      guide.debugApp = app
+      guide.show(target: preset.target, title: preset.name, window: window, scope: scope, content: content)
+      return "window \(window.frame) guide \(guide.frame) whole \(guide.snapFrame)"
+    }
+
+    // Logs, for the window of an app, the menu state of a content preset and the frames of a content guide.
+    func debugContentCheck(app: NSRunningApplication) async -> String {
+      guard let window = WindowSnapshot.capture(app: app) else { return "no window" }
+      frontWindow = window
+      let preset = Preset(id: "debug", name: "Page", group: .custom, target: .size(width: 1280, height: 720), scope: .content)
+      let entry = MenuEntry(id: "debug", name: "Page", target: preset.target, preset: preset)
+      let preview = preview(for: entry)
+      let area = await ContentArea.findWithPageTree(
+        in: window.window, frame: window.frame, app: window.app)
+      let guideFrame = GuideGeometry.frame(
+        for: preset.target, window: window.frame, visible: window.screen.visibleFrame, unitsPerPoint: unitsPerPoint(for: window),
+        content: area?.insets)
+      let snap = area?.insets.windowFrame(forContent: guideFrame) ?? guideFrame
+      return "menu enabled \(preview.isEnabled) note \(preview.note ?? "-") | window \(window.frame) insets \(String(describing: area?.insets)) guide \(guideFrame) snap \(snap)"
+    }
+  #endif
 
   // Runs the selected action of the popover for an entry.
   func perform(_ entry: MenuEntry) {
@@ -279,7 +377,8 @@ final class AppModel {
     closePopover()
     switch settings.action {
     case .resize: resize(to: entry.target, scope: entry.scope)
-    case .guide: showGuide(entry.target, title: entry.preset?.displayName ?? entry.target.label, presetID: entry.preset?.id)
+    case .guide:
+      showGuide(entry.target, title: entry.preset?.displayName ?? entry.target.label, presetID: entry.preset?.id, scope: entry.scope)
     }
   }
 
@@ -301,12 +400,12 @@ final class AppModel {
       var content: ContentArea?
       if scope == .content {
         content = await ContentArea.findWithPageTree(
-          in: window.window, frame: window.frame, app: app, saved: settings.savedContentInsets(for: app.bundleIdentifier))
+          in: window.window, frame: window.frame, app: app)
         guard let content else {
           Log.resize.notice("No content area in \(app.bundleIdentifier ?? "?", privacy: .public)")
           showToast(
             Toast(kind: .failure, title: String(localized: "No content area found in \(window.appName)"),
-              detail: String(localized: "Save it with the guide")), screen: window.screen)
+              detail: String(localized: "Content presets work in browsers")), screen: window.screen)
           return
         }
         Log.resize.notice("Content area: insets \(String(describing: content.insets), privacy: .public)")
@@ -317,12 +416,28 @@ final class AppModel {
     }
   }
 
-  func showGuide(_ target: PresetTarget, title: String, presetID: String?) {
+  /**
+   Shows the guide for a target. For a content preset, the frame is the content area of the front window. When the
+   app has no content area, a toast says so, and the guide does not show.
+   */
+  func showGuide(_ target: PresetTarget, title: String, presetID: String?, scope: SizeScope = .window) {
     if let presetID { settings.lastGuidePresetID = presetID }
     permission.refresh()
     let window = tracker.targetApp.flatMap { permission.isGranted ? WindowSnapshot.capture(app: $0) : nil }
-    guide.show(target: target, title: title, window: window)
-    tracker.targetApp?.activate()
+    Task { @MainActor in
+      var content: ContentInsets?
+      if scope == .content, let window {
+        content = await ContentArea.findWithPageTree(in: window.window, frame: window.frame, app: window.app)?.insets
+        guard content != nil else {
+          showToast(
+            Toast(kind: .failure, title: String(localized: "No content area found in \(window.appName)"),
+              detail: String(localized: "Content presets work in browsers")), screen: window.screen)
+          return
+        }
+      }
+      guide.show(target: target, title: title, window: window, scope: scope, content: content)
+      tracker.targetApp?.activate()
+    }
   }
 
   // Shows or hides the guide with the last guide preset, or the first favorite.
@@ -334,7 +449,7 @@ final class AppModel {
     let library = presets(for: tracker.targetApp)
     let preset = settings.lastGuidePresetID.flatMap(library.preset(id:)) ?? library.favorites.first ?? library.all.first
     guard let preset else { return }
-    showGuide(preset.target, title: preset.displayName, presetID: preset.id)
+    showGuide(preset.target, title: preset.displayName, presetID: preset.id, scope: preset.scope)
   }
 
   func snapToGuide() {
@@ -348,30 +463,12 @@ final class AppModel {
       showToast(Toast(kind: .failure, title: String(localized: "No window to snap"), detail: nil), screen: guide.screen)
       return
     }
-    let frame = guide.frame
+    let frame = guide.snapFrame
     Log.guide.notice("Snap \(app.bundleIdentifier ?? "?", privacy: .public) from \(window.frame.logDescription, privacy: .public) to \(frame.logDescription, privacy: .public)")
     Task {
       let outcome = await resizer.setFrame(frame, of: window)
       report(outcome, window: window, label: guide.title)
     }
-  }
-
-  /**
-   Saves the space between the front window and the guide frame as the content area of the app. Content presets
-   then use it for this app, in place of the area that 16to9 finds.
-   */
-  func saveContentAreaFromGuide() {
-    guard let app = tracker.targetApp, let bundleID = app.bundleIdentifier,
-      let window = AXWindow.focused(pid: app.processIdentifier)?.frame
-    else { return }
-    let insets = ContentInsets(window: window, content: guide.frame)
-    guard insets.isValid else { return }
-    let name = app.localizedName ?? bundleID
-    settings.saveContentArea(SavedContentArea(app: PresetApp(bundleID: bundleID, name: name), insets: insets))
-    Log.guide.notice("Saved content area of \(bundleID, privacy: .public): \(String(describing: insets), privacy: .public)")
-    showToast(
-      Toast(kind: .success, title: String(localized: "Content area of \(name) saved"), detail: String(localized: "Content presets use it for this app")),
-      screen: guide.screen)
   }
 
   func undo() {

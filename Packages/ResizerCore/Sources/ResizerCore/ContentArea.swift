@@ -44,17 +44,6 @@ public struct ContentInsets: Codable, Equatable, Sendable {
   }
 }
 
-// Insets that the user saved with the guide for an app, whose content area cannot be found in its window.
-public struct SavedContentArea: Codable, Equatable, Sendable {
-  public var app: PresetApp
-  public var insets: ContentInsets
-
-  public init(app: PresetApp, insets: ContentInsets) {
-    self.app = app
-    self.insets = insets
-  }
-}
-
 extension FitContext {
   /**
    The context for the content area of the window. The fit calculation then gives content frames: the window

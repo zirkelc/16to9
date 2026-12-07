@@ -4,6 +4,7 @@ enum AppLinks {
   static let website = URL(string: "https://github.com/zirkelc/16to9")!
   static let privacy = URL(string: "https://github.com/zirkelc/16to9/blob/main/PRIVACY.md")!
   static let support = URL(string: "https://github.com/zirkelc/16to9/issues")!
+  static let x = URL(string: "https://x.com/zirkelc")!
 }
 
 struct AboutPane: View {
@@ -41,6 +42,10 @@ struct AboutPane: View {
           link("Website", symbol: "globe", url: AppLinks.website)
           link("Privacy Policy", symbol: "hand.raised", url: AppLinks.privacy)
           link("Support", symbol: "questionmark.bubble", url: AppLinks.support)
+          link("Follow on X", url: AppLinks.x) {
+            // The logo of X, which has no symbol in SF Symbols.
+            Image("XLogo").resizable().scaledToFit().frame(width: 12, height: 12)
+          }
         }
 
         Section {
@@ -85,9 +90,13 @@ struct AboutPane: View {
   }
 
   private func link(_ title: LocalizedStringKey, symbol: String, url: URL) -> some View {
+    link(title, url: url) { Image(systemName: symbol) }
+  }
+
+  private func link(_ title: LocalizedStringKey, url: URL, @ViewBuilder icon: () -> some View) -> some View {
     Link(destination: url) {
       HStack(spacing: 10) {
-        Image(systemName: symbol)
+        icon()
           .frame(width: 18)
           .foregroundStyle(.secondary)
         Text(title).foregroundStyle(.primary)
